@@ -1,0 +1,118 @@
+import type { ExportFormat, ProjectWithAudio } from '../types/audio';
+import { decodeWav, encodeMp3, encodeWav, processSpeedAndPitch } from './audioProcessing';
+import { buildExportFilename, type Mp3BitrateKbps } from './projectLogic';
+
+export interface RenderedAudioAsset {
+  blob: Blob;
+  url: string;
+  filename: string;
+  byteSize: number;
+  durationSec: number;
+}
+
+export function renderProcessedWav(
+  sourceWavBytes: Uint8Array,
+  speed: number,
+  pitchSemitones: number
+): { wavBytes: Uint8Array; samples: Float32Array; sampleRate: number; durationSec: number } {
+  const decoded = decodeWav(sourceWavBytes);
+  const processed = processSpeedAndPitch(
+    decoded.samples,
+    decoded.sampleRate,
+    speed,
+    pitchSemitones
+  );
+  const wavBytes = encodeWav(processed, decoded.sampleRate);
+  return {
+    wavBytes,
+    samples: processed,
+    sampleRate: decoded.sampleRate,
+    durationSec: processed.length / decoded.sampleRate,
+  };
+}
+
+export function buildExportBlob(
+  project: ProjectWithAudio,
+  format: ExportFormat,
+  speedOverride?: number,
+  pitchOverride?: number,
+  mp3BitrateKbps: Mp3BitrateKbps = 128
+): { blob: Blob; filename: string; mimeType: string; byteSize: number } {
+  const speed = speedOverride ?? project.speed;
+  const pitch = pitchOverride ?? project.pitchSemitones;
+  const { samples, sampleRate, wavBytes } = renderProcessedWav(project.wavBytes, speed, pitch);
+
+  const filename = buildExportFilename(project.title, format, project.language);
+  if (format === 'mp3') {
+    const mp3Bytes = encodeMp3(samples, sampleRate, mp3BitrateKbps);
+    const arrayBuf = mp3Bytes.buffer.slice(
+      mp3Bytes.byteOffset,
+      mp3Bytes.byteOffset + mp3Bytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([arrayBuf], { type: 'audio/mpeg' });
+    return { blob, filename, mimeType: 'audio/mpeg', byteSize: mp3Bytes.byteLength };
+  }
+
+  const arrayBuf = wavBytes.buffer.slice(
+    wavBytes.byteOffset,
+    wavBytes.byteOffset + wavBytes.byteLength
+  ) as ArrayBuffer;
+  const blob = new Blob([arrayBuf], { type: 'audio/wav' });
+  return { blob, filename, mimeType: 'audio/wav', byteSize: wavBytes.byteLength };
+}
+
+export function triggerBrowserDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export async function shareOrDownloadAudio(
+  project: ProjectWithAudio,
+  format: ExportFormat,
+  speedOverride?: number,
+  pitchOverride?: number,
+  mp3BitrateKbps: Mp3BitrateKbps = 128
+): Promise<'shared' | 'downloaded'> {
+  const { blob, filename, mimeType } = buildExportBlob(
+    project,
+    format,
+    speedOverride,
+    pitchOverride,
+    mp3BitrateKbps
+  );
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      const canShareFiles =
+        typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : false;
+      if (canShareFiles) {
+        await navigator.share({
+          title: project.title,
+          text: `Audio exported from Aveslution Voice (${format.toUpperCase()})`,
+          files: [file],
+        });
+        return 'shared';
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'shared';
+      }
+    }
+  }
+
+  triggerBrowserDownload(blob, filename);
+  return 'downloaded';
+}
+
+export function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}

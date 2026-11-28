@@ -1,0 +1,590 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { ProjectsDashboard } from './components/ProjectsDashboard';
+import { SidebarNav } from './components/SidebarNav';
+import { StudioView } from './components/StudioView';
+import { VoiceRecorderPanel } from './components/VoiceRecorderPanel';
+import { VoicesDirectory } from './components/VoicesDirectory';
+import {
+  SAMPLE_SCRIPTS,
+  type AppTab,
+  type ExportFormat,
+  type LanguageCode,
+  type NarratorStyleId,
+  type ProjectWithAudio,
+  type VoiceName,
+} from './types/audio';
+import {
+  base64ToUint8Array,
+  computeWaveformPeaks,
+  decodeWav,
+} from './utils/audioProcessing';
+import {
+  resolveTranslationDirection,
+  shouldAutoTranslateOnSwitch,
+  summarizeProjects,
+} from './utils/projectLogic';
+import {
+  deleteProjectById,
+  loadAllProjects,
+  saveProject,
+} from './utils/projectStore';
+
+const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('studio');
+  const [projects, setProjects] = useState<ProjectWithAudio[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const [isRecorderOpen, setIsRecorderOpen] = useState(false);
+
+  // Studio Form State
+  const [title, setTitle] = useState(INITIAL_SAMPLE.title);
+  const [text, setText] = useState(INITIAL_SAMPLE.text);
+  const [language, setLanguage] = useState<LanguageCode>('en');
+  const [voiceName, setVoiceName] = useState<VoiceName>(INITIAL_SAMPLE.voiceName);
+  const [styleId, setStyleId] = useState<NarratorStyleId>(INITIAL_SAMPLE.styleId);
+  const [customNote, setCustomNote] = useState('');
+  const [speed, setSpeed] = useState<number>(1.0);
+  const [pitchSemitones, setPitchSemitones] = useState<number>(0);
+  const [preferredFormat, setPreferredFormat] = useState<ExportFormat>('mp3');
+
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [compareCandidateId, setCompareCandidateId] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+
+  const [autoTranslate, setAutoTranslate] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aveslution_voice_auto_translate') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translationError, setTranslationError] = useState<string | null>(null);
+  const [lastTranslationUndo, setLastTranslationUndo] = useState<{
+    text: string;
+    title: string;
+    language: LanguageCode;
+  } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    loadAllProjects()
+      .then((loaded) => {
+        if (!mounted) return;
+        const sorted = [...loaded].sort((a, b) => b.createdAt - a.createdAt);
+        setProjects(sorted);
+        if (sorted.length > 0) {
+          const latest = sorted[0];
+          setActiveProjectId(latest.id);
+          setTitle(latest.title);
+          setText(latest.text);
+          setLanguage(latest.language);
+          setVoiceName(latest.voiceName);
+          setStyleId(latest.styleId);
+          setSpeed(latest.speed);
+          setPitchSemitones(latest.pitchSemitones);
+          setPreferredFormat(latest.preferredFormat);
+          if (sorted.length > 1) {
+            setCompareCandidateId(sorted[1].id);
+          }
+        }
+      })
+      .finally(() => {
+        if (mounted) setIsLoadingProjects(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  );
+
+  const summary = useMemo(() => summarizeProjects(projects), [projects]);
+
+  const handleNewProject = () => {
+    setTitle('');
+    setText('');
+    setCustomNote('');
+    setSpeed(1.0);
+    setPitchSemitones(0);
+    setValidationError(null);
+    setGenerationError(null);
+    setTranslationError(null);
+    setLastTranslationUndo(null);
+    setActiveProjectId(null);
+    setActiveTab('studio');
+  };
+
+  const handleToggleAutoTranslate = (next: boolean) => {
+    setAutoTranslate(next);
+    try {
+      localStorage.setItem('aveslution_voice_auto_translate', String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const handleTranslateScript = async (
+    targetLangOverride?: LanguageCode,
+    sourceLangOverride?: LanguageCode
+  ) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setValidationError(
+        language === 'zh'
+          ? '请先输入需要翻译的文稿。'
+          : 'Please enter a script before translating.'
+      );
+      return;
+    }
+
+    const fallbackDirection = resolveTranslationDirection(trimmed, language);
+    const sourceLanguage = sourceLangOverride ?? fallbackDirection.sourceLanguage;
+    const targetLanguage = targetLangOverride ?? fallbackDirection.targetLanguage;
+
+    if (sourceLanguage === targetLanguage) {
+      setLanguage(targetLanguage);
+      return;
+    }
+
+    const snapshot = { text, title, language };
+    setValidationError(null);
+    setTranslationError(null);
+    setIsTranslating(true);
+
+    try {
+      const response = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: trimmed,
+          title: title.trim() || undefined,
+          sourceLanguage,
+          targetLanguage,
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        translatedText?: string;
+        translatedTitle?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.translatedText) {
+        throw new Error(payload.error || 'Translation failed. Please try again.');
+      }
+
+      setLastTranslationUndo(snapshot);
+      setText(payload.translatedText);
+      if (payload.translatedTitle) {
+        setTitle(payload.translatedTitle);
+      }
+      setLanguage(targetLanguage);
+    } catch (err) {
+      setTranslationError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to translate script right now. Please try again.'
+      );
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleUndoTranslation = () => {
+    if (!lastTranslationUndo) return;
+    setText(lastTranslationUndo.text);
+    setTitle(lastTranslationUndo.title);
+    setLanguage(lastTranslationUndo.language);
+    setLastTranslationUndo(null);
+    setTranslationError(null);
+  };
+
+  const handleLanguageChange = (nextLang: LanguageCode) => {
+    if (nextLang === language || isTranslating) return;
+    setValidationError(null);
+    setTranslationError(null);
+
+    if (
+      shouldAutoTranslateOnSwitch({
+        autoTranslate,
+        text,
+        currentLang: language,
+        nextLang,
+      })
+    ) {
+      void handleTranslateScript(nextLang, language);
+      return;
+    }
+
+    setLanguage(nextLang);
+    setLastTranslationUndo(null);
+    // If auto-translate is off and current text matches a built-in sample of the other language, swap cleanly
+    if (!autoTranslate) {
+      const otherLang: LanguageCode = nextLang === 'en' ? 'zh' : 'en';
+      const matchedSample = SAMPLE_SCRIPTS[otherLang].some(
+        (s) => s.text.trim() === text.trim()
+      );
+      if (matchedSample) {
+        const nextSample = SAMPLE_SCRIPTS[nextLang][0];
+        setTitle(nextSample.title);
+        setText(nextSample.text);
+        setVoiceName(nextSample.voiceName);
+        setStyleId(nextSample.styleId);
+      }
+    }
+  };
+
+  const handleGenerate = async () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setValidationError(
+        language === 'zh'
+          ? '请先输入需要转换的中文或英文文稿。'
+          : 'Please enter a script before generating audio.'
+      );
+      return;
+    }
+
+    setValidationError(null);
+    setGenerationError(null);
+    setIsGenerating(true);
+
+    try {
+      const response = await fetch('/api/tts/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: trimmed,
+          language,
+          voiceName,
+          styleId,
+          customNote: customNote.trim() || undefined,
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        audioBase64?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.audioBase64) {
+        throw new Error(
+          payload.error || 'Speech synthesis failed. Please try again.'
+        );
+      }
+
+      const wavBytes = base64ToUint8Array(payload.audioBase64);
+      const decoded = decodeWav(wavBytes);
+      const waveformPeaks = computeWaveformPeaks(decoded.samples, 56);
+      const now = Date.now();
+      const computedTitle =
+        title.trim() ||
+        trimmed.slice(0, 36).trim() + (trimmed.length > 36 ? '...' : '');
+
+      const newProject: ProjectWithAudio = {
+        id: `tts-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        title: computedTitle,
+        text: trimmed,
+        language,
+        voiceName,
+        styleId,
+        speed,
+        pitchSemitones,
+        preferredFormat,
+        source: 'generated',
+        durationSec: decoded.durationSec,
+        sampleRate: decoded.sampleRate,
+        waveformPeaks,
+        favorite: false,
+        createdAt: now,
+        updatedAt: now,
+        wavBytes,
+      };
+
+      // Remember previous take for immediate 1-click A/B Compare
+      if (activeProjectId) {
+        setCompareCandidateId(activeProjectId);
+      }
+
+      await saveProject(newProject);
+      setProjects((prev) => [newProject, ...prev]);
+      setActiveProjectId(newProject.id);
+      if (!title.trim()) {
+        setTitle(computedTitle);
+      }
+    } catch (err) {
+      setGenerationError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate speech right now. Please try again.'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSaveRecording = async (recording: ProjectWithAudio) => {
+    if (activeProjectId) setCompareCandidateId(activeProjectId);
+    await saveProject(recording);
+    setProjects((prev) => [recording, ...prev]);
+    setActiveProjectId(recording.id);
+  };
+
+  const handleOpenInStudio = (project: ProjectWithAudio) => {
+    setTitle(project.title);
+    setText(project.text);
+    setLanguage(project.language);
+    setVoiceName(project.voiceName);
+    setStyleId(project.styleId);
+    setSpeed(project.speed);
+    setPitchSemitones(project.pitchSemitones);
+    setPreferredFormat(project.preferredFormat);
+    setActiveProjectId(project.id);
+    setValidationError(null);
+    setGenerationError(null);
+    setTranslationError(null);
+    setLastTranslationUndo(null);
+    setActiveTab('studio');
+  };
+
+  const handleSaveSpeedPitch = async (
+    projectId: string,
+    nextSpeed: number,
+    nextPitch: number,
+    newDurationSec: number
+  ) => {
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const updated: ProjectWithAudio = {
+      ...target,
+      speed: nextSpeed,
+      pitchSemitones: nextPitch,
+      durationSec: newDurationSec,
+      updatedAt: Date.now(),
+    };
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
+    await saveProject(updated);
+  };
+
+  const handleToggleFavorite = async (id: string) => {
+    const target = projects.find((p) => p.id === id);
+    if (!target) return;
+    const updated: ProjectWithAudio = {
+      ...target,
+      favorite: !target.favorite,
+      updatedAt: Date.now(),
+    };
+    setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    await saveProject(updated);
+  };
+
+  const handleRenameProject = async (id: string, nextTitle: string) => {
+    const target = projects.find((p) => p.id === id);
+    if (!target) return;
+    const updated: ProjectWithAudio = {
+      ...target,
+      title: nextTitle,
+      updatedAt: Date.now(),
+    };
+    setProjects((prev) => prev.map((p) => (p.id === id ? updated : p)));
+    if (activeProjectId === id) {
+      setTitle(nextTitle);
+    }
+    await saveProject(updated);
+  };
+
+  const handleDuplicateProject = async (sourceProject: ProjectWithAudio) => {
+    const now = Date.now();
+    const copyBytes = new Uint8Array(sourceProject.wavBytes.byteLength);
+    copyBytes.set(sourceProject.wavBytes);
+
+    const copy: ProjectWithAudio = {
+      ...sourceProject,
+      id: `copy-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      title: `${sourceProject.title} (Copy)`,
+      favorite: false,
+      isDemoSeed: false,
+      createdAt: now,
+      updatedAt: now,
+      wavBytes: copyBytes,
+    };
+    await saveProject(copy);
+    setProjects((prev) => [copy, ...prev]);
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    if (activeProjectId === id) {
+      setActiveProjectId(null);
+    }
+    await deleteProjectById(id);
+  };
+
+  const headerInfo: Record<AppTab, { title: string; subtitle: string }> = {
+    studio: {
+      title: 'Text to Audio Studio',
+      subtitle: 'Synthesize English and Chinese narration, adjust speed and pitch, and export.',
+    },
+    projects: {
+      title: 'Audio Projects & Recordings',
+      subtitle: 'Play, organize, rename, and export saved voiceovers and microphone takes.',
+    },
+    voices: {
+      title: 'Voices & Narrator Styles',
+      subtitle: 'Audition natural English and Mandarin voices and expressive delivery modes.',
+    },
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex flex-col lg:flex-row">
+      <SidebarNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        projectCount={projects.length}
+        totalDurationSec={summary.totalDurationSec}
+        onNewProject={handleNewProject}
+        onToggleRecorder={() => setIsRecorderOpen((v) => !v)}
+        isRecorderOpen={isRecorderOpen}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col pb-20 lg:pb-10">
+        {/* Desktop Top Workspace Bar */}
+        <header className="hidden lg:flex h-16 px-8 bg-white border-b border-slate-200/90 items-center justify-between gap-8 sticky top-0 z-20">
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold text-slate-900 truncate">
+              {headerInfo[activeTab].title}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleNewProject}
+              className="min-h-[38px] px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>New Script</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+          {/* Mobile Page Heading */}
+          <div className="lg:hidden space-y-0.5">
+            <h1 className="text-lg font-bold text-slate-900">
+              {headerInfo[activeTab].title}
+            </h1>
+            <p className="text-xs text-slate-500">{headerInfo[activeTab].subtitle}</p>
+          </div>
+
+          {/* Expandable Microphone Voice Recorder */}
+          {isRecorderOpen && (
+            <VoiceRecorderPanel
+              defaultLanguage={language}
+              onSaveRecording={handleSaveRecording}
+              onClose={() => setIsRecorderOpen(false)}
+            />
+          )}
+
+          {activeTab === 'studio' && (
+            <StudioView
+              title={title}
+              onTitleChange={setTitle}
+              text={text}
+              onTextChange={(val) => {
+                setText(val);
+                if (validationError) setValidationError(null);
+                if (translationError) setTranslationError(null);
+              }}
+              language={language}
+              onLanguageChange={handleLanguageChange}
+              autoTranslate={autoTranslate}
+              onAutoTranslateChange={handleToggleAutoTranslate}
+              isTranslating={isTranslating}
+              translationError={translationError}
+              canUndoTranslation={lastTranslationUndo !== null}
+              onTranslateScript={(target, source) => void handleTranslateScript(target, source)}
+              onUndoTranslation={handleUndoTranslation}
+              voiceName={voiceName}
+              onVoiceChange={setVoiceName}
+              styleId={styleId}
+              onStyleChange={setStyleId}
+              customNote={customNote}
+              onCustomNoteChange={setCustomNote}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              pitchSemitones={pitchSemitones}
+              onPitchChange={setPitchSemitones}
+              preferredFormat={preferredFormat}
+              onFormatChange={setPreferredFormat}
+              onGenerate={handleGenerate}
+              isGenerating={isGenerating}
+              validationError={validationError}
+              generationError={generationError}
+              activeProject={activeProject}
+              allProjects={projects}
+              compareCandidateId={compareCandidateId}
+              onSaveSpeedPitch={handleSaveSpeedPitch}
+              onPromoteTake={handleOpenInStudio}
+              onApplySample={(sample) => {
+                setTitle(sample.title);
+                setText(sample.text);
+                setVoiceName(sample.voiceName);
+                setStyleId(sample.styleId);
+                setValidationError(null);
+                setTranslationError(null);
+                setLastTranslationUndo(null);
+              }}
+            />
+          )}
+
+          {activeTab === 'projects' &&
+            (isLoadingProjects ? (
+              <div className="bg-white border border-slate-200/90 rounded-xl p-6 space-y-4">
+                <div className="h-5 w-48 bg-slate-100 rounded animate-pulse" />
+                <div className="h-14 w-full bg-slate-100 rounded animate-pulse" />
+                <div className="h-14 w-full bg-slate-100 rounded animate-pulse" />
+              </div>
+            ) : (
+              <ProjectsDashboard
+                projects={projects}
+                onOpenInStudio={handleOpenInStudio}
+                onToggleFavorite={handleToggleFavorite}
+                onRenameProject={handleRenameProject}
+                onDuplicateProject={handleDuplicateProject}
+                onDeleteProject={handleDeleteProject}
+                onNewProject={handleNewProject}
+                onOpenRecorder={() => setIsRecorderOpen(true)}
+              />
+            ))}
+
+          {activeTab === 'voices' && (
+            <VoicesDirectory
+              selectedLanguage={language}
+              onLanguageChange={handleLanguageChange}
+              selectedVoice={voiceName}
+              selectedStyle={styleId}
+              onUseVoiceInStudio={(nextVoice, nextLang) => {
+                setVoiceName(nextVoice);
+                setLanguage(nextLang);
+                setActiveTab('studio');
+              }}
+              onUseStyleInStudio={(nextStyle) => {
+                setStyleId(nextStyle);
+                setActiveTab('studio');
+              }}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

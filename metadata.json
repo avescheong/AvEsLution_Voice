@@ -1,0 +1,6 @@
+{
+  "name": "Sonora",
+  "description": "Text-to-audio studio for English and Chinese narration with customizable voices, narrator styles, speed and pitch controls, MP3/WAV export, and a project dashboard.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
