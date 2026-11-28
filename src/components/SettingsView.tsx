@@ -112,6 +112,7 @@ export function SettingsView({
   onClearClientApiKey,
 }: SettingsViewProps) {
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [offlinePackNotice, setOfflinePackNotice] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState(clientApiKey);
   const [showKey, setShowKey] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
@@ -331,22 +332,94 @@ export function SettingsView({
           </p>
         )}
 
-        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div>
-            <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
-            <span className="text-slate-600">
-              Quentin (Cloned Narrator &amp; Educator), Clara (Offline Female · Remastered Warm
-              Midrange), &amp; Miles (Offline Male · Bright Resonance) — EN &amp; ZH, All 6 Styles
+        <div className="pt-3.5 border-t border-slate-100 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
+              <span className="text-slate-600">
+                Quentin (Cloned Narrator &amp; Educator + EN/ZH Reference Stems), Clara (Offline
+                Female · Remastered Warm Midrange), &amp; Miles (Offline Male · Bright Resonance) —
+                EN &amp; ZH, All 6 Styles
+                {offlineVoices.includes('ElderMan')
+                  ? ' · Arthur (Old Man · Aged Baritone)'
+                  : ''}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
               {offlineVoices.includes('ElderMan')
-                ? ' · Arthur (Old Man · Aged Baritone)'
-                : ''}
+                ? 'Quentin, Clara, Miles & Arthur Ready'
+                : 'Quentin, Clara & Miles Ready (36 Clips + Stems)'}
             </span>
           </div>
-          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-            {offlineVoices.includes('ElderMan')
-              ? 'Quentin, Clara, Miles & Arthur Ready'
-              : 'Quentin, Clara & Miles Ready (36 Clips)'}
-          </span>
+
+          <div
+            aria-label="Downloadable offline voice packs"
+            className="flex flex-wrap items-center gap-2 pt-0.5"
+          >
+            <a
+              href="/api/offline-voices/download?pack=all"
+              download="AvESLuTion-Voice-Offline-Voices-All.zip"
+              onClick={() =>
+                setOfflinePackNotice(
+                  'Downloading AvESLuTion-Voice-Offline-Voices-All.zip (36 WAVs + Quentin EN/ZH stems + manifest)'
+                )
+              }
+              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>All Offline Voices (.zip)</span>
+            </a>
+            <a
+              href="/api/offline-voices/download?pack=quentin"
+              download="AvESLuTion-Voice-Offline-Quentin.zip"
+              onClick={() =>
+                setOfflinePackNotice(
+                  'Downloading AvESLuTion-Voice-Offline-Quentin.zip (12 WAVs + EN/ZH stems)'
+                )
+              }
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Quentin Pack (.zip)</span>
+            </a>
+            <a
+              href="/api/offline-voices/download?pack=clara"
+              download="AvESLuTion-Voice-Offline-Clara.zip"
+              onClick={() =>
+                setOfflinePackNotice('Downloading AvESLuTion-Voice-Offline-Clara.zip (12 WAVs)')
+              }
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Clara Pack (.zip)</span>
+            </a>
+            <a
+              href="/api/offline-voices/download?pack=miles"
+              download="AvESLuTion-Voice-Offline-Miles.zip"
+              onClick={() =>
+                setOfflinePackNotice('Downloading AvESLuTion-Voice-Offline-Miles.zip (12 WAVs)')
+              }
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Miles Pack (.zip)</span>
+            </a>
+            <a
+              href="/offline-voices/manifest.json"
+              download="aveslution-offline-voices-manifest.json"
+              onClick={() => setOfflinePackNotice('Downloading offline voices manifest.json')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Manifest (.json)</span>
+            </a>
+          </div>
+
+          {offlinePackNotice && (
+            <p role="status" className="text-[11px] font-medium text-emerald-700">
+              {offlinePackNotice}
+            </p>
+          )}
         </div>
       </section>
 

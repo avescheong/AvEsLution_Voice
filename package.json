@@ -8,6 +8,7 @@
     "start": "bun --bun server.ts",
     "build": "vite build",
     "build:exe": "bun run scripts/build-exe.ts",
+    "package:offline-voices": "bun run scripts/package-offline-voices.ts",
     "setup:arthur-offline": "bun run scripts/install-arthur-offline.ts",
     "preview": "vite preview",
     "clean": "bun -e \"require('fs').rmSync('dist', { recursive: true, force: true }); require('fs').rmSync('server.js', { force: true });\"",

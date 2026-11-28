@@ -135,10 +135,10 @@ async function startStandalone(): Promise<void> {
   console.log('  AvESLuTion Voice — Text to Audio Studio');
   console.log(`  App URL : ${url}`);
   console.log(
-    `  Offline : ${
+    `  Offline : Quentin, Clara & Miles (36 bilingual WAV clips embedded)${
       arthurOffline
-        ? 'Arthur (Old Man · Aged Baritone · F5-TTS Clone) Ready'
-        : 'Not found (place offline_voices/arthur next to AvESLuTion_Voice.exe)'
+        ? ' + Arthur (F5-TTS Clone Ready)'
+        : ' · Optional Arthur F5-TTS not found'
     }`
   );
   console.log(

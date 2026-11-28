@@ -1,0 +1,128 @@
+name: Publish Downloadable Offline Voices & App Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  package-offline-voices:
+    name: Test & Package Offline Voice Packs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Type-check & unit tests
+        run: |
+          bun run lint
+          bun test
+
+      - name: Package Offline Voices ZIP bundles
+        run: bun run package:offline-voices
+
+      - name: Verify generated ZIP integrity
+        run: |
+          python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Voices-All.zip
+          python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Quentin.zip
+          python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Clara.zip
+          python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Miles.zip
+
+      - name: Upload Offline Voice Packs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-voice-packs
+          path: |
+            releases/*.zip
+            public/offline-voices/manifest.json
+
+  build-windows-exe:
+    name: Build Standalone Windows Executable
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build AvESLuTion_Voice.exe (with all 36 offline voices embedded)
+        run: bun run build:exe
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-executable
+          path: AvESLuTion_Voice.exe
+
+  publish-release:
+    name: Create GitHub Release
+    needs: [package-offline-voices, build-windows-exe]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Offline Voice Packs
+        uses: actions/download-artifact@v4
+        with:
+          name: offline-voice-packs
+          path: release-assets
+
+      - name: Download Windows Executable
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-executable
+          path: release-assets
+
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release with Downloadable Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "AvESLuTion Voice ${{ steps.tag.outputs.name }}"
+          generate_release_notes: true
+          body: |
+            ## Downloadable Assets — AvESLuTion Voice
+
+            ### Standalone Desktop App
+            - **`AvESLuTion_Voice.exe`** — Portable Windows app with all 36 bilingual offline voice clips (**Quentin**, **Clara**, and **Miles**) embedded inside.
+
+            ### Offline Voice Packs (24 kHz 16-bit Broadcast-Mastered WAV · `-16 LUFS`)
+            - **`AvESLuTion-Voice-Offline-Voices-All.zip`** — Complete pack (all 36 EN/ZH style clips for Quentin, Clara & Miles + Quentin clean EN/ZH reference stems + `manifest.json`).
+            - **`AvESLuTion-Voice-Offline-Quentin.zip`** — Quentin (Cloned Narrator & Educator · Warm Baritone) EN/ZH style clips + clean reference stems.
+            - **`AvESLuTion-Voice-Offline-Clara.zip`** — Clara (Remastered Offline Female · Warm Midrange) EN/ZH style clips.
+            - **`AvESLuTion-Voice-Offline-Miles.zip`** — Miles (Offline Male · Bright Resonance) EN/ZH style clips.
+            - **`manifest.json`** — Machine-readable catalog with file sizes and SHA-256 checksums.
+          files: |
+            release-assets/*.zip
+            release-assets/manifest.json
+            release-assets/AvESLuTion_Voice.exe

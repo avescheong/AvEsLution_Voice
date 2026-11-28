@@ -96,6 +96,28 @@ This outputs `AvESLuTion_Voice.exe` in the project root. You can copy or move it
 
 ---
 
+## Downloading Everything from GitHub (App & Offline Voices)
+
+All source code and **all offline voice assets** are tracked directly in Git (protected as binary files in `.gitattributes` and well within GitHub's standard file limits—no Git LFS required):
+
+1. **Clone or Download ZIP from GitHub**:
+   - Click **Code → Download ZIP** (or `git clone <your-repo-url>`) to get the full application plus:
+     - `public/offline-voices/` — all **36 broadcast-mastered `-16 LUFS` WAV clips** (`quentin-*`, `clara-*`, `miles-*` across EN & ZH and all 6 narrator styles) + `manifest.json` (with byte sizes and SHA-256 checksums).
+     - `offline_voices/quentin/` — clean **Quentin** EN & ZH reference WAV stems and transcripts (`quentin_ref.wav`, `quentin_ref.txt`, `quentin_ref_zh.wav`, `quentin_ref_zh.txt`).
+2. **Automated GitHub Releases (1-Click ZIP Packs & Windows `.exe`)**:
+   - Push a version tag (e.g., `git tag v1.0.0 && git push origin v1.0.0`) or click **Actions → Publish Downloadable Offline Voices & App Release → Run workflow** in GitHub.
+   - GitHub Actions automatically tests the project, builds `AvESLuTion_Voice.exe` (with all 36 offline voice clips embedded inside), and publishes downloadable ZIP packs on your **GitHub Releases** page:
+     - `AvESLuTion-Voice-Offline-Voices-All.zip`
+     - `AvESLuTion-Voice-Offline-Quentin.zip`
+     - `AvESLuTion-Voice-Offline-Clara.zip`
+     - `AvESLuTion-Voice-Offline-Miles.zip`
+     - `manifest.json` & `AvESLuTion_Voice.exe`
+3. **Download Directly Inside the App or Locally via CLI**:
+   - In the running app, open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**), or **`manifest.json`** in one click.
+   - Locally, run `bun run package:offline-voices` to refresh `public/offline-voices/manifest.json` and export all 4 `.zip` bundles into `releases/`.
+
+---
+
 ## Offline Voice Assets & Gemini API Key
 
 ### Works Out of the Box (No API Key Required)
@@ -144,7 +166,8 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 | `bun run dev` | Start Express API + Vite dev middleware on `http://localhost:3000` |
 | `bun run build` | Build production frontend assets into `dist/` |
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
-| `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` |
+| `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` (embeds all 36 offline voice clips) |
+| `bun run package:offline-voices` | Refresh `public/offline-voices/manifest.json` and build downloadable `.zip` packs in `releases/` |
 | `bun run setup:arthur-offline` | Verify the local offline Arthur F5-TTS voice clone asset installation |
 | `bun test` | Run unit tests across `src/utils/*.test.ts` and `src/server/*.test.ts` |
 | `bun run lint` | Run TypeScript type-checking (`tsc --noEmit`) |
@@ -156,21 +179,27 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 
 ```text
 AvEsLution_Voice/
+├── .gitattributes                    # Protects WAV/MP3/binary assets across OSes on GitHub
+├── .github/workflows/
+│   └── release-assets.yml            # Builds & publishes Offline Voice Pack ZIPs + Windows .exe to GitHub Releases
 ├── index.html                        # App shell, fonts, metadata & favicon link
 ├── server.ts                         # Dev/prod Express + Vite entry server
 ├── public/
-│   └── offline-voices/               # 36 pre-mastered EN/ZH WAV clips for Quentin, Clara & Miles
+│   └── offline-voices/               # 36 pre-mastered EN/ZH WAV clips (Quentin, Clara, Miles) + manifest.json
 ├── offline_voices/
+│   ├── README.md                     # Offline stems & optional Arthur F5-TTS guide
 │   └── quentin/                      # Clean EN & ZH reference WAV + transcript stems for Quentin
 ├── scripts/
 │   ├── arthur_f5_worker.py           # Persistent warm CUDA/CPU F5-TTS worker for offline Arthur cloning
-│   ├── build-exe.ts                  # Bundles dist/ and compiles AvESLuTion_Voice.exe
-│   └── install-arthur-offline.ts     # Verifies offline Arthur F5-TTS assets and venv
+│   ├── build-exe.ts                  # Bundles dist/ (incl. offline WAVs) and compiles AvESLuTion_Voice.exe
+│   ├── install-arthur-offline.ts     # Verifies offline Arthur F5-TTS assets and venv
+│   └── package-offline-voices.ts     # Refreshes manifest.json and builds downloadable offline voice ZIP packs
 └── src/
     ├── App.tsx                       # Root state, IndexedDB hydration, cloned voices & tab routing
     ├── server/
-    │   ├── createApiApp.ts           # Express API (/api/tts/generate, /api/autotag, /api/translate, /api/status, /api/settings/verify-key)
+    │   ├── createApiApp.ts           # Express API (/api/tts/generate, /api/autotag, /api/translate, /api/offline-voices/*, /api/status, /api/settings/verify-key)
     │   ├── offlineArthurTts.ts       # Offline Arthur F5-TTS synthesis bridge & audio post-processing
+    │   ├── offlineVoicePacks.ts      # Offline voice manifest inventory & downloadable ZIP pack builder
     │   └── standalone.ts             # Embedded static asset server for Windows .exe
     ├── components/
     │   ├── StudioView.tsx            # Script editor, Auto-tag & Beat Strip, voice/style & acoustic controls
@@ -180,7 +209,7 @@ AvEsLution_Voice/
     │   ├── VoiceRecorderPanel.tsx    # Mic VU meter recorder, audio uploader & take review
     │   ├── ProjectsDashboard.tsx     # Saved library, inline playback, filters & quick exports
     │   ├── VoicesDirectory.tsx       # 14-voice + custom clones audition roster & narrator style catalog
-    │   ├── SettingsView.tsx          # Gemini API key verification, theme customizer & AvESLuTion Voice brand kit
+    │   ├── SettingsView.tsx          # Gemini API key, Offline Voice Pack downloads, theme customizer & brand kit
     │   └── SidebarNav.tsx            # Desktop sidebar & responsive mobile navigation
     ├── types/audio.ts                # 14 built-in voice profiles, narrator styles, sample scripts & types
     └── utils/
@@ -194,5 +223,6 @@ AvEsLution_Voice/
         ├── projectLogic.ts           # Tag-aware script stats, chapter splitter, SRT formatter & filtering
         ├── projectStore.ts           # IndexedDB persistence & calibration demo seeding
         ├── themeConfig.ts            # 6 accent presets, 4 font pairings & dynamic favicon updater
-        └── voiceCloner.ts            # Autocorrelation F0 pitch/warmth/clarity Acoustic Voice DNA & IndexedDB store
+        ├── voiceCloner.ts            # Autocorrelation F0 pitch/warmth/clarity Acoustic Voice DNA & IndexedDB store
+        └── zipBuilder.ts             # Zero-dependency PKZIP archive builder with CRC-32 for offline voice packs
 ```

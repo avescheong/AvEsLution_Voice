@@ -1,10 +1,23 @@
 node_modules/
 build/
 dist/
+releases/
 src/generated/
-offline_voices/
+
+# Keep small offline voice reference stems (e.g. offline_voices/quentin/*.wav & *.txt)
+# and public/offline-voices/*.wav tracked in GitHub, while ignoring heavy local Python/HF runtimes.
+offline_voices/*/venv/
+offline_voices/*/hf_cache/
+offline_voices/*/__pycache__/
+offline_voices/*/.cache/
+offline_voices/*/*.tmp
+
+# Exclude AI Studio chat attachment scratch uploads from GitHub
+public/assets/aistudio/
+
 *.exe
 coverage/
+.playwright-cli/
 .DS_Store
 desktop.ini
 *.log

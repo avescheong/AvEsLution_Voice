@@ -27,6 +27,11 @@ import {
   isArthurOfflineReady,
   synthesizeArthurOffline,
 } from './offlineArthurTts.ts';
+import {
+  buildOfflineVoicePackZip,
+  buildOfflineVoicesManifest,
+  isOfflinePackKey,
+} from './offlineVoicePacks.ts';
 
 const ALLOWED_VOICES: ReadonlySet<VoiceName> = new Set(
   VOICE_PROFILES.map((v) => v.id)
@@ -762,6 +767,43 @@ export function createApiApp(): express.Express {
         return;
       }
       res.status(500).json({ error: message });
+    }
+  });
+
+  app.get('/api/offline-voices/manifest', (_req, res) => {
+    try {
+      const manifest = buildOfflineVoicesManifest();
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json(manifest);
+    } catch (error) {
+      res.status(500).json({ error: extractReadableError(error) });
+    }
+  });
+
+  app.get('/api/offline-voices/download', (req, res) => {
+    try {
+      const rawPack =
+        typeof req.query.pack === 'string' ? req.query.pack.toLowerCase().trim() : 'all';
+      if (!isOfflinePackKey(rawPack)) {
+        res
+          .status(400)
+          .json({ error: 'Invalid offline voice pack. Choose all, quentin, clara, or miles.' });
+        return;
+      }
+
+      const archive = buildOfflineVoicePackZip(rawPack);
+      if (archive.fileCount === 0) {
+        res.status(404).json({ error: 'Offline voice assets were not found on disk.' });
+        return;
+      }
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${archive.filename}"`);
+      res.setHeader('Content-Length', String(archive.bytes.byteLength));
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(Buffer.from(archive.bytes));
+    } catch (error) {
+      res.status(500).json({ error: extractReadableError(error) });
     }
   });
 

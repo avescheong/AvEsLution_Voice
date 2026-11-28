@@ -28,6 +28,11 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.webm': 'audio/webm',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
@@ -67,6 +72,9 @@ const entries: Record<string, { contentType: string; base64: string }> = {};
 
 for (const filePath of files) {
   const rel = '/' + path.relative(DIST_DIR, filePath).replace(/\\/g, '/');
+  if (rel.startsWith('/assets/aistudio/')) {
+    continue;
+  }
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
   const base64 = fs.readFileSync(filePath).toString('base64');
