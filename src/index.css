@@ -8,18 +8,22 @@
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--app-font-sans, var(--font-sans));
     color: #0f172a;
     background-color: #f7f8fa;
   }
 
+  body, button, input, select, textarea {
+    font-family: inherit;
+  }
+
   h1, h2, h3, h4 {
-    font-family: var(--font-display);
+    font-family: var(--app-font-display, var(--font-display));
     text-wrap: balance;
   }
 
   button, a, input, select, textarea {
-    outline-color: #1d4ed8;
+    outline-color: var(--color-blue-700, #1d4ed8);
   }
 
   button:focus-visible,
@@ -27,7 +31,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #1d4ed8;
+    outline: 2px solid var(--color-blue-700, #1d4ed8);
     outline-offset: 2px;
   }
 }
@@ -54,7 +58,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  background: #1d4ed8;
+  background: var(--color-blue-700, #1d4ed8);
   border: 2px solid #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
   margin-top: -7px;
@@ -62,7 +66,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
 }
 
 input[type="range"].studio-slider:hover::-webkit-slider-thumb {
-  background: #1e40af;
+  background: var(--color-blue-800, #1e40af);
   transform: scale(1.08);
 }
 
@@ -76,7 +80,7 @@ input[type="range"].studio-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 9999px;
-  background: #1d4ed8;
+  background: var(--color-blue-700, #1d4ed8);
   border: 2px solid #ffffff;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;

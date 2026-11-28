@@ -1,4 +1,11 @@
-import { AudioLines, FolderOpen, Mic, Plus, SlidersHorizontal } from 'lucide-react';
+import {
+  AudioLines,
+  FolderOpen,
+  Mic,
+  Plus,
+  Settings,
+  SlidersHorizontal,
+} from 'lucide-react';
 import type { AppTab } from '../types/audio';
 import { formatDuration } from '../utils/projectLogic';
 
@@ -35,6 +42,12 @@ const NAV_ITEMS: Array<{
     label: 'Voices',
     description: 'English & Chinese cast',
     Icon: AudioLines,
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    description: 'Theme & workspace branding',
+    Icon: Settings,
   },
 ];
 
@@ -117,6 +130,12 @@ export function SidebarNav({
                   <span className="font-mono text-xs tabular-nums text-slate-500">
                     {projectCount}
                   </span>
+                )}
+                {id === 'settings' && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2.5 h-2.5 rounded-full bg-blue-700 shrink-0"
+                  />
                 )}
               </button>
             );
@@ -211,7 +230,7 @@ export function SidebarNav({
       {/* Mobile Fixed Bottom Tab Bar (60px -> 52+60 = 112px = 13.2% of 844px viewport) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-white/95 backdrop-blur-md border-t border-slate-200/90 grid grid-cols-3"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-white/95 backdrop-blur-md border-t border-slate-200/90 grid grid-cols-4"
       >
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;

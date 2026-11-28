@@ -12,6 +12,11 @@ import {
   type NarratorStyleId,
   type VoiceName,
 } from './src/types/audio.ts';
+import {
+  buildAveslutionIconSvg,
+  buildAveslutionLockupSvg,
+} from './src/utils/brandLogo.ts';
+import { getAccentPreset, normalizeThemePreferences } from './src/utils/themeConfig.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -219,6 +224,30 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'aveslution-voice' });
+  });
+
+  app.get('/api/brand/aveslution-logo.svg', (req, res) => {
+    const normalized = normalizeThemePreferences({ accentId: req.query.accent });
+    const preset = getAccentPreset(normalized.accentId);
+    const svg = buildAveslutionIconSvg(preset.highlightHex);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="aveslution-logo-${preset.id}.svg"`
+    );
+    res.send(svg);
+  });
+
+  app.get('/api/brand/aveslution-voice-lockup.svg', (req, res) => {
+    const normalized = normalizeThemePreferences({ accentId: req.query.accent });
+    const preset = getAccentPreset(normalized.accentId);
+    const svg = buildAveslutionLockupSvg(preset.highlightHex, preset.swatchHex);
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="aveslution-voice-lockup-${preset.id}.svg"`
+    );
+    res.send(svg);
   });
 
   app.post('/api/translate', async (req, res) => {

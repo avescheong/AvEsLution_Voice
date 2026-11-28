@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
+import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { StudioView } from './components/StudioView';
 import { VoiceRecorderPanel } from './components/VoiceRecorderPanel';
@@ -29,6 +30,15 @@ import {
   loadAllProjects,
   saveProject,
 } from './utils/projectStore';
+import {
+  applyThemeToDocument,
+  DEFAULT_THEME,
+  loadSavedTheme,
+  saveThemePreferences,
+  type AccentPresetId,
+  type FontPresetId,
+  type ThemePreferences,
+} from './utils/themeConfig';
 
 const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
 
@@ -69,6 +79,25 @@ export default function App() {
     title: string;
     language: LanguageCode;
   } | null>(null);
+
+  const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    saveThemePreferences(theme);
+  }, [theme]);
+
+  const handleAccentChange = (accentId: AccentPresetId) => {
+    setTheme((prev) => ({ ...prev, accentId }));
+  };
+
+  const handleFontChange = (fontId: FontPresetId) => {
+    setTheme((prev) => ({ ...prev, fontId }));
+  };
+
+  const handleResetTheme = () => {
+    setTheme({ ...DEFAULT_THEME });
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -441,6 +470,10 @@ export default function App() {
       title: 'Voices & Narrator Styles',
       subtitle: 'Audition natural English and Mandarin voices and expressive delivery modes.',
     },
+    settings: {
+      title: 'Workspace Settings & Branding',
+      subtitle: 'Customize accent colors, font families, brand assets, and studio defaults.',
+    },
   };
 
   return (
@@ -581,6 +614,19 @@ export default function App() {
                 setStyleId(nextStyle);
                 setActiveTab('studio');
               }}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <SettingsView
+              theme={theme}
+              onAccentChange={handleAccentChange}
+              onFontChange={handleFontChange}
+              onResetTheme={handleResetTheme}
+              autoTranslate={autoTranslate}
+              onAutoTranslateChange={handleToggleAutoTranslate}
+              preferredFormat={preferredFormat}
+              onFormatChange={setPreferredFormat}
             />
           )}
         </main>

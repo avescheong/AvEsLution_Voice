@@ -25,7 +25,7 @@ export type ExportFormat = 'mp3' | 'wav';
 
 export type ProjectSource = 'generated' | 'recording';
 
-export type AppTab = 'studio' | 'projects' | 'voices';
+export type AppTab = 'studio' | 'projects' | 'voices' | 'settings';
 
 export interface VoiceProfile {
   id: VoiceName;
