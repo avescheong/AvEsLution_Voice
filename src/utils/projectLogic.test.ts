@@ -8,14 +8,17 @@ import {
 import {
   analyzeScript,
   buildExportFilename,
+  buildSrtSubtitles,
   detectScriptLanguage,
   estimateExportBytes,
   filterAndSortProjects,
   findActiveSegmentIndex,
   formatDuration,
   formatPitchLabel,
+  formatSrtTimestamp,
   resolveTranslationDirection,
   shouldAutoTranslateOnSwitch,
+  splitLongScriptIntoChapters,
   splitScriptIntoTimedSegments,
   summarizeProjects,
 } from './projectLogic';
@@ -277,4 +280,28 @@ test('auto-translate and translation direction helpers handle EN <-> ZH seamless
     }),
     false
   );
+});
+
+test('splitLongScriptIntoChapters splits long scripts cleanly without dropping content', () => {
+  const longText = [
+    'First paragraph sentence one. First paragraph sentence two.',
+    'Second paragraph with more narration content to cross the limit.',
+    'Third paragraph closing thoughts.',
+  ].join('\n\n');
+
+  const chapters = splitLongScriptIntoChapters(longText, 70);
+  assert.ok(chapters.length >= 2);
+  assert.ok(chapters.every((c) => c.length <= 70));
+  assert.ok(chapters.join(' ').includes('First paragraph'));
+  assert.ok(chapters.join(' ').includes('Third paragraph closing thoughts.'));
+});
+
+test('buildSrtSubtitles formats valid SRT cues with optional speaker labels', () => {
+  assert.equal(formatSrtTimestamp(65.432), '00:01:05,432');
+  const srt = buildSrtSubtitles([
+    { text: 'Welcome back.', startSec: 0, endSec: 2.5, speaker: 'Kore' },
+    { text: 'Glad to be here.', startSec: 2.8, endSec: 5.1, speaker: 'Charon' },
+  ]);
+  assert.ok(srt.includes('1\n00:00:00,000 --> 00:00:02,500\n[Kore] Welcome back.'));
+  assert.ok(srt.includes('2\n00:00:02,800 --> 00:00:05,100\n[Charon] Glad to be here.'));
 });

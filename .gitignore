@@ -1,8 +1,11 @@
 node_modules/
 build/
 dist/
+src/generated/
+*.exe
 coverage/
 .DS_Store
+desktop.ini
 *.log
 .env*
 !.env.example

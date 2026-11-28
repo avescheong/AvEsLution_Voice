@@ -3,11 +3,13 @@ import {
   Check,
   Columns2,
   Download,
+  FileText,
   Pause,
   Play,
   RotateCcw,
   Save,
   Share2,
+  Sparkles,
 } from 'lucide-react';
 import {
   formatVoiceDisplayName,
@@ -16,6 +18,7 @@ import {
 } from '../types/audio';
 import {
   buildExportBlob,
+  exportSrtSubtitles,
   formatByteSize,
   renderProcessedWav,
   shareOrDownloadAudio,
@@ -47,6 +50,7 @@ interface WaveformPlayerProps {
     newDurationSec: number
   ) => Promise<void>;
   onPromoteTake?: (project: ProjectWithAudio) => void;
+  onSynthesizeDemo?: () => void;
 }
 
 const BITRATES: Mp3BitrateKbps[] = [128, 192, 256];
@@ -61,15 +65,23 @@ export function WaveformPlayer({
   hasUnsavedScriptEdits,
   onSaveSpeedPitch,
   onPromoteTake,
+  onSynthesizeDemo,
 }: WaveformPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const pendingSeekRef = useRef<{ time: number; autoPlay: boolean } | null>(null);
+  const scrubberRef = useRef<HTMLDivElement | null>(null);
+  const pendingSeekRef = useRef<{
+    time?: number;
+    ratio?: number;
+    autoPlay: boolean;
+  } | null>(null);
+  const isScrubbingRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(project.durationSec);
+  const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
-  const [busyFormat, setBusyFormat] = useState<ExportFormat | 'share' | null>(null);
+  const [busyFormat, setBusyFormat] = useState<ExportFormat | 'share' | 'srt' | null>(null);
   const [mp3Bitrate, setMp3Bitrate] = useState<Mp3BitrateKbps>(128);
   const [savingDsp, setSavingDsp] = useState(false);
   const [savedDspFeedback, setSavedDspFeedback] = useState(false);
@@ -102,14 +114,43 @@ export function WaveformPlayer({
   const activeSpeed = effectiveSlot === 'A' ? speed : activeTake.speed;
   const activePitch = effectiveSlot === 'A' ? pitchSemitones : activeTake.pitchSemitones;
 
+  // Debounce DSP re-rendering so dragging speed/pitch sliders runs smoothly at 60fps
+  const [dspSpeed, setDspSpeed] = useState(activeSpeed);
+  const [dspPitch, setDspPitch] = useState(activePitch);
+  const [isRenderingDsp, setIsRenderingDsp] = useState(false);
+  const prevTakeIdRef = useRef(activeTake.id);
+
+  useEffect(() => {
+    if (prevTakeIdRef.current !== activeTake.id) {
+      prevTakeIdRef.current = activeTake.id;
+      setDspSpeed(activeSpeed);
+      setDspPitch(activePitch);
+      setIsRenderingDsp(false);
+      return;
+    }
+
+    if (Math.abs(dspSpeed - activeSpeed) < 0.001 && dspPitch === activePitch) {
+      setIsRenderingDsp(false);
+      return;
+    }
+
+    setIsRenderingDsp(true);
+    const timer = window.setTimeout(() => {
+      setDspSpeed(activeSpeed);
+      setDspPitch(activePitch);
+      setIsRenderingDsp(false);
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [activeTake.id, activeSpeed, activePitch, dspSpeed, dspPitch]);
+
   const hasUnsavedDsp =
     effectiveSlot === 'A' &&
     (Math.abs(speed - project.speed) > 0.005 || pitchSemitones !== project.pitchSemitones);
 
-  // Re-render processed PCM whenever active take, speed, or pitch changes
+  // Re-render processed PCM whenever active take or debounced speed/pitch changes
   const processed = useMemo(() => {
     try {
-      const rendered = renderProcessedWav(activeTake.wavBytes, activeSpeed, activePitch);
+      const rendered = renderProcessedWav(activeTake.wavBytes, dspSpeed, dspPitch);
       const peaks = computeWaveformPeaks(rendered.samples, 64);
       return {
         wavBytes: rendered.wavBytes,
@@ -133,14 +174,25 @@ export function WaveformPlayer({
     activeTake.durationSec,
     activeTake.sampleRate,
     activeTake.waveformPeaks,
-    activeSpeed,
-    activePitch,
+    dspSpeed,
+    dspPitch,
   ]);
 
-  const segments = useMemo(
-    () => splitScriptIntoTimedSegments(activeTake.text, processed.durationSec),
-    [activeTake.text, processed.durationSec]
-  );
+  const segments = useMemo(() => {
+    if (activeTake.speakerSegments && activeTake.speakerSegments.length > 0) {
+      const baseDur = Math.max(0.01, activeTake.durationSec);
+      const scale = processed.durationSec / baseDur;
+      return activeTake.speakerSegments.map((seg) => ({
+        ...seg,
+        startSec: Number((seg.startSec * scale).toFixed(2)),
+        endSec: Number((seg.endSec * scale).toFixed(2)),
+      }));
+    }
+    return splitScriptIntoTimedSegments(activeTake.text, processed.durationSec).map((seg) => ({
+      ...seg,
+      speaker: undefined as string | undefined,
+    }));
+  }, [activeTake.speakerSegments, activeTake.text, activeTake.durationSec, processed.durationSec]);
 
   const activeSegmentIdx = useMemo(
     () => findActiveSegmentIndex(segments, currentTime),
@@ -156,16 +208,42 @@ export function WaveformPlayer({
     return URL.createObjectURL(blob);
   }, [processed.wavBytes]);
 
+  const currentTimeRef = useRef(currentTime);
+  const durationRef = useRef(duration);
+  const isPlayingRef = useRef(isPlaying);
+  currentTimeRef.current = currentTime;
+  durationRef.current = duration;
+  isPlayingRef.current = isPlaying;
+
+  const lastUrlTakeIdRef = useRef(activeTake.id);
+
   useEffect(() => {
+    const isSameTake = lastUrlTakeIdRef.current === activeTake.id;
+    lastUrlTakeIdRef.current = activeTake.id;
+
+    if (isSameTake && !pendingSeekRef.current) {
+      const ratio =
+        durationRef.current > 0
+          ? Math.max(0, Math.min(1, currentTimeRef.current / durationRef.current))
+          : 0;
+      if (ratio > 0 || isPlayingRef.current) {
+        pendingSeekRef.current = {
+          ratio,
+          autoPlay: isPlayingRef.current,
+        };
+      }
+    }
+
     setDuration(processed.durationSec);
     if (!pendingSeekRef.current) {
       setIsPlaying(false);
       setCurrentTime(0);
     }
+
     return () => {
       URL.revokeObjectURL(objectUrl);
     };
-  }, [objectUrl, processed.durationSec]);
+  }, [objectUrl, processed.durationSec, activeTake.id]);
 
   useEffect(() => {
     setSavedDspFeedback(false);
@@ -175,8 +253,7 @@ export function WaveformPlayer({
     if (nextSlot === effectiveSlot) return;
     const el = audioRef.current;
     const resumeTime = el ? el.currentTime : currentTime;
-    const wasPlaying = isPlaying;
-    pendingSeekRef.current = { time: resumeTime, autoPlay: wasPlaying };
+    pendingSeekRef.current = { time: resumeTime, autoPlay: isPlaying };
     setActiveSlot(nextSlot);
   };
 
@@ -224,6 +301,14 @@ export function WaveformPlayer({
     void handleSeekTime(clamped * duration, false);
   };
 
+  const ratioFromClientX = (clientX: number): number => {
+    const el = scrubberRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  };
+
   const handleSaveDsp = async () => {
     setSavingDsp(true);
     try {
@@ -254,6 +339,23 @@ export function WaveformPlayer({
         setBusyFormat(null);
       }
     }, 10);
+  };
+
+  const handleExportSrt = () => {
+    setBusyFormat('srt');
+    setExportStatus(null);
+    try {
+      const { filename, cueCount } = exportSrtSubtitles(
+        activeTake.title,
+        activeTake.language,
+        segments
+      );
+      setExportStatus(`Exported ${filename} (${cueCount} subtitle ${cueCount === 1 ? 'cue' : 'cues'})`);
+    } catch (err) {
+      setExportStatus(err instanceof Error ? err.message : 'SRT export failed.');
+    } finally {
+      setBusyFormat(null);
+    }
   };
 
   const handleShare = async () => {
@@ -311,9 +413,11 @@ export function WaveformPlayer({
           setDuration(nextDur);
 
           if (pendingSeekRef.current) {
-            const { time, autoPlay } = pendingSeekRef.current;
+            const { time, ratio, autoPlay } = pendingSeekRef.current;
             pendingSeekRef.current = null;
-            const target = Math.min(time, Math.max(0, nextDur - 0.05));
+            const rawTarget =
+              typeof ratio === 'number' ? ratio * nextDur : (time ?? 0);
+            const target = Math.max(0, Math.min(rawTarget, Math.max(0, nextDur - 0.05)));
             el.currentTime = target;
             setCurrentTime(target);
             if (autoPlay) {
@@ -330,17 +434,24 @@ export function WaveformPlayer({
       />
 
       {/* Deck Header + A/B Compare Toggle */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-slate-500">
-            <span>
-              {compareMode && takeB
-                ? `Comparing Take ${effectiveSlot}`
-                : activeTake.isDemoSeed
-                  ? 'Sample audio from library'
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500">
+            {activeTake.isDemoSeed ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                Acoustic Calibration Demo (Tone)
+              </span>
+            ) : (
+              <span>
+                {compareMode && takeB
+                  ? `Comparing Take ${effectiveSlot}`
                   : 'Active audio output'}
-            </span>
-            {hasUnsavedScriptEdits && effectiveSlot === 'A' && (
+              </span>
+            )}
+            {isRenderingDsp && (
+              <span className="text-blue-700 font-mono">Updating DSP...</span>
+            )}
+            {hasUnsavedScriptEdits && effectiveSlot === 'A' && !activeTake.isDemoSeed && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="text-amber-700">
@@ -349,7 +460,7 @@ export function WaveformPlayer({
               </>
             )}
           </div>
-          <h2 className="text-sm font-semibold text-slate-900 truncate mt-0.5">
+          <h2 className="text-sm font-semibold text-slate-900 truncate mt-1">
             {activeTake.title}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -358,16 +469,31 @@ export function WaveformPlayer({
             <span>
               {activeTake.source === 'recording'
                 ? 'Voice Recording'
-                : formatVoiceDisplayName(activeTake.voiceName, activeTake.language)}
+                : activeTake.speakerSegments && activeTake.speakerSegments.length > 0
+                  ? `${new Set(activeTake.speakerSegments.map((s) => s.speaker)).size}-Speaker Episode`
+                  : formatVoiceDisplayName(activeTake.voiceName, activeTake.language)}
             </span>
             <span aria-hidden="true"> · </span>
             <span className="font-mono tabular-nums">{formatSpeedLabel(activeSpeed)}</span>
             <span aria-hidden="true"> · </span>
             <span className="font-mono tabular-nums">{formatPitchLabel(activePitch)}</span>
           </p>
+          {activeTake.isDemoSeed && onSynthesizeDemo && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span>Reference tone for testing speed, pitch, scrubbing & MP3/WAV export.</span>
+              <button
+                type="button"
+                onClick={onSynthesizeDemo}
+                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-900 underline underline-offset-2"
+              >
+                <Sparkles className="w-3 h-3" aria-hidden="true" />
+                <span>Synthesize Real Voice</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
           {otherTakes.length > 0 && (
             <button
               type="button"
@@ -390,7 +516,7 @@ export function WaveformPlayer({
             </button>
           )}
 
-          <div className="font-mono text-xs tabular-nums text-slate-600">
+          <div className="font-mono text-xs tabular-nums text-slate-600 whitespace-nowrap">
             {formatDurationPrecise(currentTime)} / {formatDurationPrecise(duration)}
           </div>
         </div>
@@ -466,7 +592,7 @@ export function WaveformPlayer({
         </div>
       )}
 
-      {/* Interactive Waveform Scrubber with Sentence Chapter Ticks */}
+      {/* Interactive Drag-Scrubbing Waveform with Hover Timestamp & Chapter Ticks */}
       <div className="flex items-center gap-3 sm:gap-4">
         <button
           type="button"
@@ -492,24 +618,57 @@ export function WaveformPlayer({
 
         <div className="flex-1 space-y-1">
           <div
-            className="relative h-12 flex items-center gap-[2px] sm:gap-[3px] cursor-pointer select-none"
+            ref={scrubberRef}
+            className="relative h-12 flex items-center gap-[2px] sm:gap-[3px] cursor-pointer select-none touch-none"
             role="slider"
             tabIndex={0}
             aria-label="Audio playback position"
             aria-valuemin={0}
             aria-valuemax={Math.round(duration * 10) / 10}
             aria-valuenow={Math.round(currentTime * 10) / 10}
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              handleSeekRatio((e.clientX - rect.left) / rect.width);
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              isScrubbingRef.current = true;
+              const r = ratioFromClientX(e.clientX);
+              setHoverRatio(r);
+              handleSeekRatio(r);
+            }}
+            onPointerMove={(e) => {
+              const r = ratioFromClientX(e.clientX);
+              setHoverRatio(r);
+              if (isScrubbingRef.current) {
+                handleSeekRatio(r);
+              }
+            }}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+              isScrubbingRef.current = false;
+            }}
+            onPointerCancel={() => {
+              isScrubbingRef.current = false;
+              setHoverRatio(null);
+            }}
+            onPointerLeave={() => {
+              if (!isScrubbingRef.current) setHoverRatio(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') {
+              if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                void togglePlayback();
+              } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 handleSeekRatio(progressRatio + 0.05);
               } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 handleSeekRatio(progressRatio - 0.05);
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                handleSeekRatio(0);
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                handleSeekRatio(1);
               }
             }}
           >
@@ -529,7 +688,7 @@ export function WaveformPlayer({
               );
             })}
 
-            {/* Sentence Chapter Boundary Ticks */}
+            {/* Sentence / Speaker Boundary Ticks */}
             {segments.slice(1).map((seg) => (
               <span
                 key={seg.id}
@@ -538,11 +697,31 @@ export function WaveformPlayer({
                 className="absolute top-0 bottom-0 w-px bg-slate-400/50 pointer-events-none"
               />
             ))}
+
+            {/* Hover Timestamp Hairline */}
+            {hoverRatio !== null && duration > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  style={{ left: `${hoverRatio * 100}%` }}
+                  className="absolute top-0 bottom-0 w-0.5 bg-slate-900/40 pointer-events-none"
+                />
+                <span
+                  aria-hidden="true"
+                  style={{
+                    left: `${Math.min(92, Math.max(8, hoverRatio * 100))}%`,
+                  }}
+                  className="absolute -top-5 -translate-x-1/2 px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] tabular-nums pointer-events-none whitespace-nowrap shadow-xs"
+                >
+                  {formatDurationPrecise(hoverRatio * duration)}
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Synchronized Sentence Teleprompter Navigator */}
+      {/* Synchronized Sentence / Speaker Teleprompter Navigator */}
       {segments.length > 0 && (
         <div
           aria-label="Synchronized script segments"
@@ -550,14 +729,14 @@ export function WaveformPlayer({
         >
           <div className="flex items-center justify-between text-[11px] text-slate-500">
             <span className="font-medium">
-              Script sync · click any sentence to jump
+              Script sync · click any cue to jump (Space to play/pause)
             </span>
             <span className="font-mono tabular-nums">
               {segments.length} {segments.length === 1 ? 'segment' : 'segments'}
             </span>
           </div>
 
-          <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+          <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
             {segments.map((seg, idx) => {
               const isCurrent = idx === activeSegmentIdx;
               return (
@@ -575,6 +754,11 @@ export function WaveformPlayer({
                   <span className="font-mono text-[11px] tabular-nums text-slate-400 shrink-0">
                     {formatDurationPrecise(seg.startSec)}
                   </span>
+                  {seg.speaker && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-700 shrink-0">
+                      {seg.speaker}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">{seg.text}</span>
                 </button>
               );
@@ -616,7 +800,7 @@ export function WaveformPlayer({
         </div>
       )}
 
-      {/* Export Quality, Estimated File Size & Share Bar */}
+      {/* Export Quality, Estimated File Size, SRT & Share Bar */}
       <div className="pt-4 border-t border-slate-100 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -654,6 +838,16 @@ export function WaveformPlayer({
                   ? 'Preparing WAV...'
                   : `Download WAV (${formatByteSize(estWavBytes)})`}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportSrt}
+              disabled={busyFormat !== null || segments.length === 0}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Download SRT</span>
             </button>
 
             <button

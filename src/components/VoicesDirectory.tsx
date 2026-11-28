@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Pause, Play } from 'lucide-react';
+import { Loader2, Pause, Play, Volume2 } from 'lucide-react';
 import {
   NARRATOR_STYLES,
   SUPPORTED_LANGUAGES,
@@ -10,36 +10,48 @@ import {
   type VoiceAgeGroup,
   type VoiceName,
 } from '../types/audio';
+import {
+  buildJsonApiHeaders,
+  speakBrowserFallback,
+  stopBrowserFallback,
+} from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 
 interface VoicesDirectoryProps {
   selectedLanguage: LanguageCode;
-  onLanguageChange: (lang: LanguageCode) => void;
   selectedVoice: VoiceName;
   selectedStyle: NarratorStyleId;
-  onUseVoiceInStudio: (voice: VoiceName, language: LanguageCode) => void;
+  hasApiKey: boolean;
+  clientApiKey: string;
+  onUseVoiceInStudio: (voice: VoiceName, language: LanguageCode, style: NarratorStyleId) => void;
   onUseStyleInStudio: (style: NarratorStyleId) => void;
 }
 
 export function VoicesDirectory({
   selectedLanguage,
-  onLanguageChange,
   selectedVoice,
   selectedStyle,
+  hasApiKey,
+  clientApiKey,
   onUseVoiceInStudio,
   onUseStyleInStudio,
 }: VoicesDirectoryProps) {
+  const [auditionLanguage, setAuditionLanguage] = useState<LanguageCode>(selectedLanguage);
+  const [auditionStyle, setAuditionStyle] = useState<NarratorStyleId>(selectedStyle);
   const [ageFilter, setAgeFilter] = useState<'all' | VoiceAgeGroup>('all');
   const [loadingVoice, setLoadingVoice] = useState<VoiceName | null>(null);
   const [playingVoice, setPlayingVoice] = useState<VoiceName | null>(null);
+  const [auditionNotice, setAuditionNotice] = useState<string | null>(null);
   const [auditionError, setAuditionError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cacheRef = useRef<Map<string, string>>(new Map());
+  const rosterRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
+      stopBrowserFallback();
       for (const url of cacheRef.current.values()) {
         URL.revokeObjectURL(url);
       }
@@ -49,17 +61,56 @@ export function VoicesDirectory({
 
   const handleAudition = async (voiceId: VoiceName) => {
     setAuditionError(null);
+    setAuditionNotice(null);
 
     if (playingVoice === voiceId) {
       audioRef.current?.pause();
+      stopBrowserFallback();
       setPlayingVoice(null);
       return;
     }
 
     audioRef.current?.pause();
+    stopBrowserFallback();
     setPlayingVoice(null);
 
-    const cacheKey = `${voiceId}:${selectedLanguage}:${selectedStyle}`;
+    const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
+    const sampleText = auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn;
+
+    if (!hasApiKey) {
+      const pitchShift =
+        voice.ageGroup === 'child'
+          ? 1.35
+          : voice.ageGroup === 'teen'
+            ? 1.1
+            : voice.ageGroup === 'elder'
+              ? 0.85
+              : 1.0;
+      const started = speakBrowserFallback(sampleText, auditionLanguage, {
+        pitch: pitchShift,
+        rate: auditionStyle === 'calm' ? 0.9 : auditionStyle === 'commercial' ? 1.08 : 1.0,
+        onEnd: () => setPlayingVoice(null),
+        onError: () => {
+          setPlayingVoice(null);
+          setAuditionError(
+            'Browser speech preview is unavailable here. Add a Gemini API key in Settings for neural studio voices.'
+          );
+        },
+      });
+      if (started) {
+        setPlayingVoice(voiceId);
+        setAuditionNotice(
+          `Auditioning ${voice.name} using instant browser TTS — add a Gemini API key in Settings for neural studio voices.`
+        );
+      } else {
+        setAuditionError(
+          'Browser speech preview is unavailable here. Add a Gemini API key in Settings for neural studio voices.'
+        );
+      }
+      return;
+    }
+
+    const cacheKey = `${voiceId}:${auditionLanguage}:${auditionStyle}`;
     const cachedUrl = cacheRef.current.get(cacheKey);
     if (cachedUrl) {
       const audio = new Audio(cachedUrl);
@@ -70,19 +121,16 @@ export function VoicesDirectory({
       return;
     }
 
-    const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
-    const sampleText = selectedLanguage === 'zh' ? voice.sampleZh : voice.sampleEn;
-
     setLoadingVoice(voiceId);
     try {
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildJsonApiHeaders(clientApiKey),
         body: JSON.stringify({
           text: sampleText,
-          language: selectedLanguage,
+          language: auditionLanguage,
           voiceName: voiceId,
-          styleId: selectedStyle,
+          styleId: auditionStyle,
         }),
       });
       const payload = (await response.json()) as {
@@ -123,7 +171,7 @@ export function VoicesDirectory({
   return (
     <div className="space-y-8">
       {/* Voice Roster */}
-      <section aria-label="Voice cast" className="space-y-4">
+      <section ref={rosterRef} aria-label="Voice cast" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -131,7 +179,7 @@ export function VoicesDirectory({
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               11 natural English and Mandarin Chinese voices spanning adult, elder, teen, and
-              child characters. Audition live or load directly into Studio.
+              child characters. Audition safely without modifying your Studio script.
             </p>
           </div>
 
@@ -141,13 +189,18 @@ export function VoicesDirectory({
             className="inline-flex items-center p-1 bg-slate-100 rounded-lg self-start"
           >
             {SUPPORTED_LANGUAGES.map((lang) => {
-              const active = selectedLanguage === lang.code;
+              const active = auditionLanguage === lang.code;
               return (
                 <button
                   key={lang.code}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => onLanguageChange(lang.code)}
+                  onClick={() => {
+                    stopBrowserFallback();
+                    audioRef.current?.pause();
+                    setPlayingVoice(null);
+                    setAuditionLanguage(lang.code);
+                  }}
                   className={`min-h-[34px] px-3.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-white text-slate-900 shadow-xs'
@@ -161,35 +214,69 @@ export function VoicesDirectory({
           </div>
         </div>
 
-        {/* Age Group Filter Bar */}
-        <div
-          role="group"
-          aria-label="Filter voices by age group"
-          className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit max-w-full"
-        >
-          {VOICE_AGE_FILTERS.map((group) => {
-            const active = ageFilter === group.id;
-            const count =
-              group.id === 'all'
-                ? VOICE_PROFILES.length
-                : VOICE_PROFILES.filter((v) => v.ageGroup === group.id).length;
-            return (
-              <button
-                key={group.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setAgeFilter(group.id)}
-                className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {selectedLanguage === 'zh' ? group.zhLabel : group.label} ({count})
-              </button>
-            );
-          })}
+        {/* Age Group & Audition Style Filters */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="Filter voices by age group"
+            className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit max-w-full"
+          >
+            {VOICE_AGE_FILTERS.map((group) => {
+              const active = ageFilter === group.id;
+              const count =
+                group.id === 'all'
+                  ? VOICE_PROFILES.length
+                  : VOICE_PROFILES.filter((v) => v.ageGroup === group.id).length;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setAgeFilter(group.id)}
+                  className={`min-h-[34px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {auditionLanguage === 'zh' ? group.zhLabel : group.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-slate-500 mr-1">Audition style:</span>
+            {NARRATOR_STYLES.map((style) => {
+              const active = auditionStyle === style.id;
+              return (
+                <button
+                  key={style.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setAuditionStyle(style.id)}
+                  className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-blue-700 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {auditionLanguage === 'zh' ? style.zhLabel : style.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {auditionNotice && (
+          <p
+            role="status"
+            className="text-xs text-blue-900 bg-blue-50/80 border border-blue-200 rounded-lg px-3.5 py-2.5 flex items-center gap-2"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-blue-700 shrink-0" aria-hidden="true" />
+            <span>{auditionNotice}</span>
+          </p>
+        )}
 
         {auditionError && (
           <p
@@ -215,10 +302,10 @@ export function VoicesDirectory({
                   <div className="flex flex-wrap items-baseline gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
                       {voice.name}
-                      {selectedLanguage === 'zh' ? ` (${voice.zhName})` : ''}
+                      {auditionLanguage === 'zh' ? ` (${voice.zhName})` : ''}
                     </h3>
                     <span className="text-xs text-slate-500">
-                      {selectedLanguage === 'zh' ? voice.zhRoleLabel : voice.roleLabel} ·{' '}
+                      {auditionLanguage === 'zh' ? voice.zhRoleLabel : voice.roleLabel} ·{' '}
                       {voice.ageLabel} · {voice.pitchSignature}
                     </span>
                     {isSelected && (
@@ -231,14 +318,14 @@ export function VoicesDirectory({
                     {voice.timbre} — {voice.bestFor}
                   </p>
                   <p className="text-xs text-slate-400 italic pt-0.5 line-clamp-2">
-                    &ldquo;{selectedLanguage === 'zh' ? voice.sampleZh : voice.sampleEn}&rdquo;
+                    &ldquo;{auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn}&rdquo;
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleAudition(voice.id)}
+                    onClick={() => void handleAudition(voice.id)}
                     disabled={loadingVoice !== null && !isLoading}
                     aria-label={
                       isPlaying
@@ -267,7 +354,7 @@ export function VoicesDirectory({
 
                   <button
                     type="button"
-                    onClick={() => onUseVoiceInStudio(voice.id, selectedLanguage)}
+                    onClick={() => onUseVoiceInStudio(voice.id, auditionLanguage, auditionStyle)}
                     aria-label={`Use ${voice.name} in Studio`}
                     className="min-h-[40px] px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium whitespace-nowrap"
                   >
@@ -285,14 +372,14 @@ export function VoicesDirectory({
         <div>
           <h2 className="text-base font-semibold text-slate-900">Narrator Styles</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Combine any voice with one of six expressive delivery styles tailored for both
-            English and Chinese scripts.
+            Preview any delivery style above or apply it directly to your Studio session.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {NARRATOR_STYLES.map((style) => {
-            const isSelected = selectedStyle === style.id;
+            const isSelectedInStudio = selectedStyle === style.id;
+            const isAuditioningStyle = auditionStyle === style.id;
             return (
               <div
                 key={style.id}
@@ -308,18 +395,35 @@ export function VoicesDirectory({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onUseStyleInStudio(style.id)}
-                  aria-label={`Apply ${style.label} narrator style`}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors self-start whitespace-nowrap ${
-                    isSelected
-                      ? 'bg-blue-700/10 text-blue-800'
-                      : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {isSelected ? 'Selected in Studio' : 'Apply Style'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuditionStyle(style.id);
+                      rosterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      isAuditioningStyle
+                        ? 'bg-blue-700/10 text-blue-800'
+                        : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {isAuditioningStyle ? 'Active for Preview' : 'Preview Style'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUseStyleInStudio(style.id)}
+                    aria-label={`Apply ${style.label} narrator style in Studio`}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      isSelectedInStudio
+                        ? 'bg-slate-900 text-white'
+                        : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {isSelectedInStudio ? 'Selected in Studio' : 'Use in Studio'}
+                  </button>
+                </div>
               </div>
             );
           })}

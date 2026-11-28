@@ -16,6 +16,12 @@ import {
   type VoiceName,
 } from './types/audio';
 import {
+  buildJsonApiHeaders,
+  clearClientApiKey,
+  loadClientApiKey,
+  saveClientApiKey,
+} from './utils/apiKeyStore';
+import {
   base64ToUint8Array,
   computeWaveformPeaks,
   decodeWav,
@@ -81,11 +87,46 @@ export default function App() {
   } | null>(null);
 
   const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
+  const [hasServerApiKey, setHasServerApiKey] = useState(false);
+  const [clientApiKey, setClientApiKey] = useState<string>(() => loadClientApiKey());
+  const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
   useEffect(() => {
     applyThemeToDocument(theme);
     saveThemePreferences(theme);
   }, [theme]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { hasServerApiKey?: boolean } | null) => {
+        if (mounted && data && typeof data.hasServerApiKey === 'boolean') {
+          setHasServerApiKey(data.hasServerApiKey);
+        }
+      })
+      .catch(() => {
+        // Ignore status check error in offline mode
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSaveClientApiKey = (nextKey: string) => {
+    const trimmed = nextKey.trim();
+    saveClientApiKey(trimmed);
+    setClientApiKey(trimmed);
+  };
+
+  const handleClearClientApiKey = () => {
+    clearClientApiKey();
+    setClientApiKey('');
+  };
 
   const handleAccentChange = (accentId: AccentPresetId) => {
     setTheme((prev) => ({ ...prev, accentId }));
@@ -114,6 +155,7 @@ export default function App() {
           setLanguage(latest.language);
           setVoiceName(latest.voiceName);
           setStyleId(latest.styleId);
+          setCustomNote(latest.customNote ?? '');
           setSpeed(latest.speed);
           setPitchSemitones(latest.pitchSemitones);
           setPreferredFormat(latest.preferredFormat);
@@ -191,7 +233,7 @@ export default function App() {
     try {
       const response = await fetch('/api/translate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildJsonApiHeaders(clientApiKey),
         body: JSON.stringify({
           text: trimmed,
           title: title.trim() || undefined,
@@ -289,7 +331,7 @@ export default function App() {
     try {
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildJsonApiHeaders(clientApiKey),
         body: JSON.stringify({
           text: trimmed,
           language,
@@ -325,6 +367,7 @@ export default function App() {
         language,
         voiceName,
         styleId,
+        customNote: customNote.trim() || undefined,
         speed,
         pitchSemitones,
         preferredFormat,
@@ -367,12 +410,26 @@ export default function App() {
     setActiveProjectId(recording.id);
   };
 
+  const handleCreateMasterProject = async (masterProject: ProjectWithAudio) => {
+    if (activeProjectId) setCompareCandidateId(activeProjectId);
+    await saveProject(masterProject);
+    setProjects((prev) => [masterProject, ...prev]);
+    setActiveProjectId(masterProject.id);
+    setTitle(masterProject.title);
+    setText(masterProject.text);
+    setSpeed(1.0);
+    setPitchSemitones(0);
+    setValidationError(null);
+    setGenerationError(null);
+  };
+
   const handleOpenInStudio = (project: ProjectWithAudio) => {
     setTitle(project.title);
     setText(project.text);
     setLanguage(project.language);
     setVoiceName(project.voiceName);
     setStyleId(project.styleId);
+    setCustomNote(project.customNote ?? '');
     setSpeed(project.speed);
     setPitchSemitones(project.pitchSemitones);
     setPreferredFormat(project.preferredFormat);
@@ -483,6 +540,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         projectCount={projects.length}
         totalDurationSec={summary.totalDurationSec}
+        hasApiKey={hasApiKey}
         onNewProject={handleNewProject}
         onToggleRecorder={() => setIsRecorderOpen((v) => !v)}
         isRecorderOpen={isRecorderOpen}
@@ -531,11 +589,18 @@ export default function App() {
             <StudioView
               title={title}
               onTitleChange={setTitle}
+              onTitleBlur={() => {
+                const trimmed = title.trim();
+                if (activeProject && trimmed && trimmed !== activeProject.title) {
+                  void handleRenameProject(activeProject.id, trimmed);
+                }
+              }}
               text={text}
               onTextChange={(val) => {
                 setText(val);
                 if (validationError) setValidationError(null);
                 if (translationError) setTranslationError(null);
+                if (generationError) setGenerationError(null);
               }}
               language={language}
               onLanguageChange={handleLanguageChange}
@@ -558,6 +623,9 @@ export default function App() {
               onPitchChange={setPitchSemitones}
               preferredFormat={preferredFormat}
               onFormatChange={setPreferredFormat}
+              hasApiKey={hasApiKey}
+              clientApiKey={clientApiKey}
+              onOpenSettings={() => setActiveTab('settings')}
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
               validationError={validationError}
@@ -567,6 +635,7 @@ export default function App() {
               compareCandidateId={compareCandidateId}
               onSaveSpeedPitch={handleSaveSpeedPitch}
               onPromoteTake={handleOpenInStudio}
+              onCreateMasterProject={handleCreateMasterProject}
               onApplySample={(sample) => {
                 setTitle(sample.title);
                 setText(sample.text);
@@ -574,6 +643,7 @@ export default function App() {
                 setStyleId(sample.styleId);
                 setValidationError(null);
                 setTranslationError(null);
+                setGenerationError(null);
                 setLastTranslationUndo(null);
               }}
             />
@@ -589,6 +659,7 @@ export default function App() {
             ) : (
               <ProjectsDashboard
                 projects={projects}
+                preferredFormat={preferredFormat}
                 onOpenInStudio={handleOpenInStudio}
                 onToggleFavorite={handleToggleFavorite}
                 onRenameProject={handleRenameProject}
@@ -602,12 +673,14 @@ export default function App() {
           {activeTab === 'voices' && (
             <VoicesDirectory
               selectedLanguage={language}
-              onLanguageChange={handleLanguageChange}
               selectedVoice={voiceName}
               selectedStyle={styleId}
-              onUseVoiceInStudio={(nextVoice, nextLang) => {
+              hasApiKey={hasApiKey}
+              clientApiKey={clientApiKey}
+              onUseVoiceInStudio={(nextVoice, nextLang, nextStyle) => {
                 setVoiceName(nextVoice);
                 setLanguage(nextLang);
+                setStyleId(nextStyle);
                 setActiveTab('studio');
               }}
               onUseStyleInStudio={(nextStyle) => {
@@ -627,6 +700,10 @@ export default function App() {
               onAutoTranslateChange={handleToggleAutoTranslate}
               preferredFormat={preferredFormat}
               onFormatChange={setPreferredFormat}
+              hasServerApiKey={hasServerApiKey}
+              clientApiKey={clientApiKey}
+              onSaveClientApiKey={handleSaveClientApiKey}
+              onClearClientApiKey={handleClearClientApiKey}
             />
           )}
         </main>

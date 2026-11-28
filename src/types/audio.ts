@@ -56,6 +56,17 @@ export interface NarratorStyle {
   promptInstructionZh: string;
 }
 
+export interface SpeakerSegment {
+  id: number;
+  speaker: string;
+  voiceName: VoiceName;
+  text: string;
+  startSec: number;
+  endSec: number;
+  startRatio: number;
+  endRatio: number;
+}
+
 export interface AudioProject {
   id: string;
   title: string;
@@ -63,6 +74,7 @@ export interface AudioProject {
   language: LanguageCode;
   voiceName: VoiceName;
   styleId: NarratorStyleId;
+  customNote?: string;
   speed: number;
   pitchSemitones: number;
   preferredFormat: ExportFormat;
@@ -70,6 +82,7 @@ export interface AudioProject {
   durationSec: number;
   sampleRate: number;
   waveformPeaks: number[];
+  speakerSegments?: SpeakerSegment[];
   favorite: boolean;
   createdAt: number;
   updatedAt: number;
@@ -133,9 +146,9 @@ export const VOICE_PROFILES: VoiceProfile[] = [
     apiVoiceName: 'Kore',
     ttsModel: 'gemini-3.8-flash-lite-tts',
     sampleEn:
-      'Welcome to Aveslution Voice. Every word is shaped with natural phrasing, crisp clarity, and effortless studio presence.',
+      'Welcome to AvESLuTion Voice. Every word is shaped with natural phrasing, crisp clarity, and effortless studio presence.',
     sampleZh:
-      '欢迎使用 Aveslution Voice 语音工作室。每一句话都以自然流畅的语调呈现，清晰温暖，兼具专业播音质感。',
+      '欢迎使用 AvESLuTion Voice 语音工作室。每一句话都以自然流畅的语调呈现，清晰温暖，兼具专业播音质感。',
   },
   {
     id: 'Puck',

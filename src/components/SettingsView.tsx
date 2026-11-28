@@ -1,6 +1,18 @@
 import { useState } from 'react';
-import { Check, Download, Play, RotateCcw } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Play,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import type { ExportFormat } from '../types/audio';
+import { buildJsonApiHeaders } from '../utils/apiKeyStore';
 import {
   buildAveslutionIconSvg,
   buildAveslutionLockupSvg,
@@ -25,6 +37,10 @@ interface SettingsViewProps {
   onAutoTranslateChange: (enabled: boolean) => void;
   preferredFormat: ExportFormat;
   onFormatChange: (format: ExportFormat) => void;
+  hasServerApiKey: boolean;
+  clientApiKey: string;
+  onSaveClientApiKey: (apiKey: string) => void;
+  onClearClientApiKey: () => void;
 }
 
 const PREVIEW_WAVE_BARS = [
@@ -88,8 +104,80 @@ export function SettingsView({
   onAutoTranslateChange,
   preferredFormat,
   onFormatChange,
+  hasServerApiKey,
+  clientApiKey,
+  onSaveClientApiKey,
+  onClearClientApiKey,
 }: SettingsViewProps) {
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [apiKeyDraft, setApiKeyDraft] = useState(clientApiKey);
+  const [showKey, setShowKey] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const hasSavedClientKey = clientApiKey.trim().length > 0;
+
+  const handleSaveAndVerifyKey = async () => {
+    const trimmed = apiKeyDraft.trim();
+    if (!trimmed && !hasServerApiKey) {
+      setKeyStatus({
+        kind: 'error',
+        message: 'Enter a Gemini API key first, or configure GEMINI_API_KEY in .env.',
+      });
+      return;
+    }
+
+    if (trimmed) {
+      onSaveClientApiKey(trimmed);
+    }
+
+    setVerifyingKey(true);
+    setKeyStatus(null);
+    try {
+      const response = await fetch('/api/settings/verify-key', {
+        method: 'POST',
+        headers: buildJsonApiHeaders(trimmed || clientApiKey),
+        body: JSON.stringify({ apiKey: trimmed || undefined }),
+      });
+      const payload = (await response.json()) as {
+        valid?: boolean;
+        source?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.valid) {
+        throw new Error(payload.error || 'Could not verify Gemini API key.');
+      }
+      setKeyStatus({
+        kind: 'success',
+        message:
+          payload.source === 'env'
+            ? 'Verified server .env Gemini API key — neural TTS and translation are ready.'
+            : 'Saved & verified Gemini API key in browser storage — neural TTS and translation are ready.',
+      });
+    } catch (err) {
+      setKeyStatus({
+        kind: 'error',
+        message:
+          err instanceof Error ? err.message : 'Unable to verify Gemini API key right now.',
+      });
+    } finally {
+      setVerifyingKey(false);
+    }
+  };
+
+  const handleClearKey = () => {
+    setApiKeyDraft('');
+    onClearClientApiKey();
+    setKeyStatus({
+      kind: 'success',
+      message: hasServerApiKey
+        ? 'Cleared browser override key. Server .env key remains active.'
+        : 'Cleared saved browser API key. Local DSP and browser previews remain available.',
+    });
+  };
 
   const activeAccent = getAccentPreset(theme.accentId);
   const activeFont = getFontPreset(theme.fontId);
@@ -120,6 +208,128 @@ export function SettingsView({
 
   return (
     <div className="space-y-6">
+      {/* Gemini Speech & Translation Engine (API Key Management) */}
+      <section
+        id="gemini-api-settings"
+        aria-label="Gemini API key configuration"
+        className="bg-white border border-slate-200/90 rounded-xl p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Gemini Speech & Translation Engine
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                  hasServerApiKey
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : hasSavedClientKey
+                      ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {hasServerApiKey
+                  ? 'Server .env Key Active'
+                  : hasSavedClientKey
+                    ? 'Browser Key Saved'
+                    : 'Key Not Configured'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Power neural English/Chinese voice synthesis and script translation. Stored locally in
+              your browser or via <code className="font-mono text-[11px]">GEMINI_API_KEY</code> in{' '}
+              <code className="font-mono text-[11px]">.env</code>.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <label htmlFor="gemini-api-key-input" className="sr-only">
+              Gemini API Key
+            </label>
+            <KeyRound
+              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="gemini-api-key-input"
+              type={showKey ? 'text' : 'password'}
+              value={apiKeyDraft}
+              onChange={(e) => setApiKeyDraft(e.target.value)}
+              placeholder={
+                hasServerApiKey
+                  ? 'Optional override (server .env key is already active)'
+                  : 'Paste your Gemini API key (AIza...)'
+              }
+              autoComplete="off"
+              className="w-full h-10 pl-9 pr-10 rounded-lg border border-slate-200 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-blue-700"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((v) => !v)}
+              aria-label={showKey ? 'Hide API key' : 'Show API key'}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-slate-700"
+            >
+              {showKey ? (
+                <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleSaveAndVerifyKey()}
+              disabled={verifyingKey}
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              {verifyingKey ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  <span>Verifying...</span>
+                </>
+              ) : (
+                <span>{apiKeyDraft.trim() ? 'Save & Verify Key' : 'Verify Active Key'}</span>
+              )}
+            </button>
+
+            {(hasSavedClientKey || apiKeyDraft.trim().length > 0) && (
+              <button
+                type="button"
+                onClick={handleClearKey}
+                aria-label="Clear saved API key"
+                className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {keyStatus && (
+          <p
+            role={keyStatus.kind === 'error' ? 'alert' : 'status'}
+            className={`text-xs rounded-lg px-3.5 py-2.5 flex items-center gap-2 border ${
+              keyStatus.kind === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            {keyStatus.kind === 'success' ? (
+              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{keyStatus.message}</span>
+          </p>
+        )}
+      </section>
+
       {/* Live Workspace Brand Preview & Logo Kit */}
       <section
         aria-label="Live brand preview"
@@ -168,7 +378,7 @@ export function SettingsView({
               </svg>
               <div className="flex items-baseline gap-2">
                 <span className="text-lg font-bold tracking-tight text-slate-900">
-                  Aveslution
+                  AvESLuTion
                 </span>
                 <span aria-hidden="true" className="h-4 w-px bg-slate-300 self-center" />
                 <span className="text-sm font-semibold text-blue-700 tracking-tight">
@@ -214,9 +424,9 @@ export function SettingsView({
         {/* Brand Logo Downloads */}
         <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-semibold text-slate-900">Aveslution Brand Assets</div>
+            <div className="text-xs font-semibold text-slate-900">AvESLuTion Brand Assets</div>
             <div className="text-[11px] text-slate-500">
-              Export your current {activeAccent.label} icon mark or full Aveslution Voice lockup.
+              Export your current {activeAccent.label} icon mark or full AvESLuTion Voice lockup.
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

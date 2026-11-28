@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   FileUp,
+  KeyRound,
   Languages,
+  Layers,
   Loader2,
+  Mic,
   Pause,
   Play,
   RotateCcw,
@@ -23,6 +26,11 @@ import {
   type VoiceAgeGroup,
   type VoiceName,
 } from '../types/audio';
+import {
+  buildJsonApiHeaders,
+  speakBrowserFallback,
+  stopBrowserFallback,
+} from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 import {
   analyzeScript,
@@ -31,12 +39,15 @@ import {
   formatPitchLabel,
   formatSpeedLabel,
   resolveTranslationDirection,
+  splitLongScriptIntoChapters,
 } from '../utils/projectLogic';
+import { EpisodeComposer } from './EpisodeComposer';
 import { WaveformPlayer } from './WaveformPlayer';
 
 interface StudioViewProps {
   title: string;
   onTitleChange: (value: string) => void;
+  onTitleBlur?: () => void;
   text: string;
   onTextChange: (value: string) => void;
   language: LanguageCode;
@@ -60,6 +71,9 @@ interface StudioViewProps {
   onPitchChange: (semitones: number) => void;
   preferredFormat: ExportFormat;
   onFormatChange: (format: ExportFormat) => void;
+  hasApiKey: boolean;
+  clientApiKey: string;
+  onOpenSettings: () => void;
   onGenerate: () => void;
   isGenerating: boolean;
   validationError: string | null;
@@ -74,6 +88,7 @@ interface StudioViewProps {
     newDurationSec: number
   ) => Promise<void>;
   onPromoteTake: (project: ProjectWithAudio) => void;
+  onCreateMasterProject: (project: ProjectWithAudio) => Promise<void>;
   onApplySample: (sample: {
     title: string;
     text: string;
@@ -88,6 +103,7 @@ const MAX_SCRIPT_CHARS = 3500;
 export function StudioView({
   title,
   onTitleChange,
+  onTitleBlur,
   text,
   onTextChange,
   language,
@@ -111,6 +127,9 @@ export function StudioView({
   onPitchChange,
   preferredFormat,
   onFormatChange,
+  hasApiKey,
+  clientApiKey,
+  onOpenSettings,
   onGenerate,
   isGenerating,
   validationError,
@@ -120,6 +139,7 @@ export function StudioView({
   compareCandidateId,
   onSaveSpeedPitch,
   onPromoteTake,
+  onCreateMasterProject,
   onApplySample,
 }: StudioViewProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -132,7 +152,12 @@ export function StudioView({
   const [voiceAgeFilter, setVoiceAgeFilter] = useState<'all' | VoiceAgeGroup>('all');
   const [previewLoadingVoice, setPreviewLoadingVoice] = useState<VoiceName | null>(null);
   const [previewPlayingVoice, setPreviewPlayingVoice] = useState<VoiceName | null>(null);
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [scriptChapters, setScriptChapters] = useState<string[]>([]);
+  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [studioMode, setStudioMode] = useState<'single' | 'episode'>('single');
 
   useEffect(() => {
     if (prevVoiceRef.current !== voiceName) {
@@ -151,6 +176,7 @@ export function StudioView({
   useEffect(() => {
     return () => {
       previewAudioRef.current?.pause();
+      stopBrowserFallback();
       for (const url of previewCacheRef.current.values()) {
         URL.revokeObjectURL(url);
       }
@@ -176,8 +202,30 @@ export function StudioView({
       activeProject.source === 'generated' &&
       (activeProject.text.trim() !== text.trim() ||
         activeProject.voiceName !== voiceName ||
-        activeProject.styleId !== styleId)
+        activeProject.styleId !== styleId ||
+        (activeProject.customNote ?? '') !== customNote.trim())
   );
+
+  const loadFullScriptWithChapters = (rawContent: string, sourceLabel: string) => {
+    const chapters = splitLongScriptIntoChapters(rawContent, MAX_SCRIPT_CHARS);
+    if (chapters.length === 0) {
+      setImportNotice(`${sourceLabel} contained no readable text.`);
+      return;
+    }
+    if (chapters.length > 1) {
+      setScriptChapters(chapters);
+      setActiveChapterIdx(0);
+      onTextChange(chapters[0]);
+      setImportNotice(
+        `${sourceLabel} split cleanly into ${chapters.length} parts (<= 3,500 chars each) so nothing was truncated.`
+      );
+    } else {
+      setScriptChapters([]);
+      setActiveChapterIdx(0);
+      onTextChange(chapters[0]);
+      setImportNotice(null);
+    }
+  };
 
   const handleInsertPause = () => {
     const el = textareaRef.current;
@@ -200,26 +248,64 @@ export function StudioView({
   const handleImportFile = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const content = (await file.text()).trim().slice(0, MAX_SCRIPT_CHARS);
-      if (!content) return;
-      onTextChange(content);
+      const content = await file.text();
+      if (!content.trim()) {
+        setImportNotice(`"${file.name}" is empty.`);
+        return;
+      }
+      loadFullScriptWithChapters(content, `Imported "${file.name}"`);
       const cleanName = file.name.replace(/\.(txt|md)$/i, '').trim();
       if (cleanName) onTitleChange(cleanName);
     } catch {
-      // Ignore unreadable file
+      setImportNotice(`Could not read "${file.name}". Try a UTF-8 .txt or .md file.`);
     }
   };
 
   const handleQuickVoicePreview = async (voiceId: VoiceName) => {
     setPreviewError(null);
+    setPreviewNotice(null);
     if (previewPlayingVoice === voiceId) {
       previewAudioRef.current?.pause();
+      stopBrowserFallback();
       setPreviewPlayingVoice(null);
       return;
     }
 
     previewAudioRef.current?.pause();
+    stopBrowserFallback();
     setPreviewPlayingVoice(null);
+
+    const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
+    const sampleText = language === 'zh' ? voice.sampleZh : voice.sampleEn;
+
+    if (!hasApiKey) {
+      const pitchShift =
+        voice.ageGroup === 'child'
+          ? 1.35
+          : voice.ageGroup === 'teen'
+            ? 1.1
+            : voice.ageGroup === 'elder'
+              ? 0.85
+              : 1.0;
+      const started = speakBrowserFallback(sampleText, language, {
+        pitch: pitchShift,
+        rate: speed,
+        onEnd: () => setPreviewPlayingVoice(null),
+        onError: () => {
+          setPreviewPlayingVoice(null);
+          setPreviewError('Browser speech preview unavailable. Configure Gemini API key in Settings.');
+        },
+      });
+      if (started) {
+        setPreviewPlayingVoice(voiceId);
+        setPreviewNotice(
+          `Auditioning ${voice.name} via instant browser TTS — add a Gemini API key in Settings for neural studio voice.`
+        );
+      } else {
+        setPreviewError('Browser speech preview unavailable. Configure Gemini API key in Settings.');
+      }
+      return;
+    }
 
     const cacheKey = `${voiceId}:${language}:${styleId}`;
     const cachedUrl = previewCacheRef.current.get(cacheKey);
@@ -232,14 +318,11 @@ export function StudioView({
       return;
     }
 
-    const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
-    const sampleText = language === 'zh' ? voice.sampleZh : voice.sampleEn;
-
     setPreviewLoadingVoice(voiceId);
     try {
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildJsonApiHeaders(clientApiKey),
         body: JSON.stringify({
           text: sampleText,
           language,
@@ -285,6 +368,80 @@ export function StudioView({
           aria-label="Script editor"
           className="bg-white border border-slate-200/90 rounded-xl p-5 sm:p-6 space-y-4"
         >
+          {/* Studio Workflow Switcher: Single Narrator vs Multi-Voice Episode Stitcher */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div
+              role="group"
+              aria-label="Studio workspace mode"
+              className="flex flex-wrap sm:inline-flex items-center p-1 bg-slate-100 rounded-lg w-full sm:w-auto max-w-full gap-1"
+            >
+              <button
+                type="button"
+                aria-pressed={studioMode === 'single'}
+                onClick={() => setStudioMode('single')}
+                className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  studioMode === 'single'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Single Narrator</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={studioMode === 'episode'}
+                onClick={() => setStudioMode('episode')}
+                className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  studioMode === 'episode'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Multi-Voice & Episode Stitcher</span>
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {studioMode === 'single'
+                ? 'Script, translate & synthesize 1 voice'
+                : 'Cast dialogue turns or stitch clips offline'}
+            </span>
+          </div>
+
+          {studioMode === 'episode' ? (
+            <EpisodeComposer
+              language={language}
+              preferredFormat={preferredFormat}
+              hasApiKey={hasApiKey}
+              clientApiKey={clientApiKey}
+              allProjects={allProjects}
+              onOpenSettings={onOpenSettings}
+              onCreateMasterProject={onCreateMasterProject}
+            />
+          ) : (
+            <>
+              {!hasApiKey && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
+            >
+              <span className="flex-1 min-w-[200px]">
+                Running in local studio mode — offline DSP, clip stitching & browser voice
+                auditions work immediately. Add a Gemini API key for neural studio TTS & AI
+                translation.
+              </span>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="min-h-[32px] px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="w-3 h-3" aria-hidden="true" />
+                <span>Configure API Key</span>
+              </button>
+            </div>
+          )}
+
           {/* Project Title & Language Switcher */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-100">
             <div className="flex-1 min-w-0">
@@ -299,6 +456,7 @@ export function StudioView({
                 type="text"
                 value={title}
                 onChange={(e) => onTitleChange(e.target.value)}
+                onBlur={() => onTitleBlur?.()}
                 placeholder={
                   language === 'zh' ? '输入音频项目标题...' : 'Untitled audio project'
                 }
@@ -495,7 +653,11 @@ export function StudioView({
                 {text.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => onTextChange('')}
+                    onClick={() => {
+                      onTextChange('');
+                      setScriptChapters([]);
+                      setImportNotice(null);
+                    }}
                     className="text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 py-0.5 whitespace-nowrap"
                   >
                     <Trash2 className="w-3 h-3" aria-hidden="true" />
@@ -505,12 +667,63 @@ export function StudioView({
               </div>
             </div>
 
+            {importNotice && (
+              <div
+                role="status"
+                className="mb-2.5 px-3 py-2 rounded-lg bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{importNotice}</span>
+                  {scriptChapters.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScriptChapters([]);
+                        setImportNotice(null);
+                      }}
+                      className="text-[11px] font-medium text-blue-800 hover:underline"
+                    >
+                      Dismiss parts
+                    </button>
+                  )}
+                </div>
+                {scriptChapters.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {scriptChapters.map((chapterText, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setActiveChapterIdx(idx);
+                          onTextChange(chapterText);
+                        }}
+                        className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                          activeChapterIdx === idx
+                            ? 'bg-blue-700 text-white'
+                            : 'bg-white border border-blue-200 text-blue-900 hover:bg-blue-100/60'
+                        }`}
+                      >
+                        Part {idx + 1} ({chapterText.length} chars)
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <textarea
               ref={textareaRef}
               id="studio-script-input"
               rows={7}
               value={text}
               onChange={(e) => onTextChange(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData('text') ?? '';
+                if (pasted.trim().length > MAX_SCRIPT_CHARS && text.trim().length === 0) {
+                  e.preventDefault();
+                  loadFullScriptWithChapters(pasted, 'Pasted long script');
+                }
+              }}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isGenerating) {
                   e.preventDefault();
@@ -612,6 +825,8 @@ export function StudioView({
               </p>
             )}
           </div>
+            </>
+          )}
         </section>
 
         {/* Active Audio Preview, Synchronized Teleprompter & A/B Compare Deck */}
@@ -626,6 +841,7 @@ export function StudioView({
             hasUnsavedScriptEdits={hasUnsavedScriptEdits}
             onSaveSpeedPitch={onSaveSpeedPitch}
             onPromoteTake={onPromoteTake}
+            onSynthesizeDemo={onGenerate}
           />
         ) : (
           <section
@@ -649,6 +865,27 @@ export function StudioView({
         aria-label="Voice and acoustic controls"
         className="lg:col-span-5 xl:col-span-4 bg-white border border-slate-200/90 rounded-xl p-4 sm:p-5 space-y-3.5"
       >
+        {studioMode === 'episode' ? (
+          <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
+            <div className="text-xs font-semibold text-slate-900">
+              Episode Mastering Controls
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Voice casting and clip sequencing happen inside the{' '}
+              <span className="font-medium text-slate-900">Multi-Voice & Episode Stitcher</span>{' '}
+              composer. Use Speed, Pitch, and Default Export below to tune the assembled master
+              track in real time.
+            </p>
+            <button
+              type="button"
+              onClick={() => setStudioMode('single')}
+              className="text-xs font-medium text-blue-700 hover:text-blue-900 underline underline-offset-2"
+            >
+              Switch back to Single Narrator
+            </button>
+          </div>
+        ) : (
+          <>
         {/* Voice Selector with Age Filter & Inline Audition */}
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between">
@@ -682,6 +919,15 @@ export function StudioView({
               );
             })}
           </div>
+
+          {previewNotice && (
+            <p
+              role="status"
+              className="text-[11px] text-blue-900 bg-blue-50/80 border border-blue-200 rounded-lg px-2.5 py-1.5 break-words"
+            >
+              {previewNotice}
+            </p>
+          )}
 
           {previewError && (
             <p role="alert" className="text-[11px] text-red-700 break-words">
@@ -834,6 +1080,8 @@ export function StudioView({
             className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-700"
           />
         </div>
+          </>
+        )}
 
         {/* Speed & Pitch Controls */}
         <div className="space-y-2.5 pt-2.5 border-t border-slate-100">
@@ -874,6 +1122,7 @@ export function StudioView({
               step={0.05}
               value={speed}
               onChange={(e) => onSpeedChange(Number(e.target.value))}
+              style={{ '--slider-pct': `${((speed - 0.5) / 1.5) * 100}%` } as CSSProperties}
               className="studio-slider"
             />
             <div className="flex items-center justify-between gap-1">
@@ -912,6 +1161,7 @@ export function StudioView({
               step={1}
               value={pitchSemitones}
               onChange={(e) => onPitchChange(Number(e.target.value))}
+              style={{ '--slider-pct': `${((pitchSemitones + 6) / 12) * 100}%` } as CSSProperties}
               className="studio-slider"
             />
             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400">
@@ -951,22 +1201,35 @@ export function StudioView({
           </div>
         </div>
 
-        {/* Single Dominant Primary Action CTA */}
-        <button
-          type="button"
-          onClick={onGenerate}
-          disabled={isGenerating}
-          className="w-full min-h-[44px] px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-        >
-          {isGenerating ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              <span>Synthesizing Audio...</span>
-            </>
-          ) : (
-            <span>Generate Audio</span>
-          )}
-        </button>
+        {studioMode === 'single' && (
+          <>
+            {(generationError || validationError) && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 break-words"
+              >
+                {generationError ?? validationError}
+              </p>
+            )}
+
+            {/* Single Dominant Primary Action CTA */}
+            <button
+              type="button"
+              onClick={onGenerate}
+              disabled={isGenerating}
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Synthesizing Audio...</span>
+                </>
+              ) : (
+                <span>Generate Audio</span>
+              )}
+            </button>
+          </>
+        )}
       </aside>
     </div>
   );

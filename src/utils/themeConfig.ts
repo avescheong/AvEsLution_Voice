@@ -1,3 +1,5 @@
+import { buildAveslutionIconSvg } from './brandLogo';
+
 export type AccentPresetId = 'cobalt' | 'indigo' | 'emerald' | 'amber' | 'rose' | 'slate';
 export type FontPresetId = 'modern' | 'inter' | 'editorial' | 'grotesk';
 
@@ -247,4 +249,11 @@ export function applyThemeToDocument(prefs: ThemePreferences): void {
   }
   root.dataset.accent = prefs.accentId;
   root.dataset.font = prefs.fontId;
+
+  const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
+  if (favicon) {
+    const accent = getAccentPreset(prefs.accentId);
+    const svg = buildAveslutionIconSvg(accent.highlightHex);
+    favicon.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  }
 }

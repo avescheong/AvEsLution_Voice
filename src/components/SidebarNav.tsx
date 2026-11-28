@@ -14,6 +14,7 @@ interface SidebarNavProps {
   onSelectTab: (tab: AppTab) => void;
   projectCount: number;
   totalDurationSec: number;
+  hasApiKey: boolean;
   onNewProject: () => void;
   onToggleRecorder: () => void;
   isRecorderOpen: boolean;
@@ -56,6 +57,7 @@ export function SidebarNav({
   onSelectTab,
   projectCount,
   totalDurationSec,
+  hasApiKey,
   onNewProject,
   onToggleRecorder,
   isRecorderOpen,
@@ -71,7 +73,7 @@ export function SidebarNav({
           <button
             type="button"
             onClick={() => onSelectTab('studio')}
-            aria-label="Aveslution Voice Home"
+            aria-label="AvESLuTion Voice Home"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-left group"
           >
             <svg
@@ -92,7 +94,7 @@ export function SidebarNav({
             </svg>
             <span className="flex items-baseline gap-2">
               <span className="text-[16px] font-bold tracking-tight text-slate-900">
-                Aveslution
+                AvESLuTion
               </span>
               <span aria-hidden="true" className="h-3.5 w-px bg-slate-200 self-center" />
               <span className="text-xs font-semibold text-blue-700 tracking-tight">
@@ -131,10 +133,11 @@ export function SidebarNav({
                     {projectCount}
                   </span>
                 )}
-                {id === 'settings' && (
+                {id === 'settings' && !hasApiKey && (
                   <span
-                    aria-hidden="true"
-                    className="w-2.5 h-2.5 rounded-full bg-blue-700 shrink-0"
+                    title="Gemini API key not configured"
+                    aria-label="API key needed"
+                    className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
                   />
                 )}
               </button>
@@ -169,7 +172,7 @@ export function SidebarNav({
         <button
           type="button"
           onClick={() => onSelectTab('studio')}
-          aria-label="Aveslution Voice Home"
+          aria-label="AvESLuTion Voice Home"
           className="flex items-center gap-2 whitespace-nowrap shrink-0 min-h-[44px]"
         >
           <svg
@@ -190,7 +193,7 @@ export function SidebarNav({
           </svg>
           <span className="flex items-baseline gap-1.5">
             <span className="text-[15px] font-bold tracking-tight text-slate-900">
-              Aveslution
+              AvESLuTion
             </span>
             <span aria-hidden="true" className="h-3 w-px bg-slate-200 self-center" />
             <span className="text-xs font-semibold text-blue-700 tracking-tight">
@@ -200,11 +203,21 @@ export function SidebarNav({
         </button>
 
         <div className="flex items-center gap-2 shrink-0">
+          {activeTab === 'studio' && (
+            <button
+              type="button"
+              onClick={onNewProject}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>New</span>
+            </button>
+          )}
           {activeTab === 'projects' ? (
             <button
               type="button"
               onClick={onNewProject}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-blue-700 text-white text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>New Audio</span>
@@ -214,7 +227,7 @@ export function SidebarNav({
               type="button"
               onClick={onToggleRecorder}
               aria-pressed={isRecorderOpen}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 isRecorderOpen
                   ? 'bg-red-50 text-red-700 border border-red-200'
                   : 'bg-slate-100 text-slate-800'

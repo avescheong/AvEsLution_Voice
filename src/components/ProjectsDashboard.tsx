@@ -3,8 +3,10 @@ import {
   ArrowUpRight,
   Copy,
   Download,
+  FileText,
   Mic,
   Pause,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -21,14 +23,17 @@ import {
 } from '../types/audio';
 import {
   buildExportBlob,
+  exportSrtSubtitles,
   renderProcessedWav,
   triggerBrowserDownload,
 } from '../utils/audioExport';
 import {
   filterAndSortProjects,
   formatDuration,
+  formatDurationPrecise,
   formatPitchLabel,
   formatSpeedLabel,
+  splitScriptIntoTimedSegments,
   summarizeProjects,
   type ProjectFilterState,
   type ProjectSortKey,
@@ -36,6 +41,7 @@ import {
 
 interface ProjectsDashboardProps {
   projects: ProjectWithAudio[];
+  preferredFormat: ExportFormat;
   onOpenInStudio: (project: ProjectWithAudio) => void;
   onToggleFavorite: (id: string) => void;
   onRenameProject: (id: string, nextTitle: string) => void;
@@ -54,6 +60,7 @@ function formatDateShort(ts: number): string {
 
 export function ProjectsDashboard({
   projects,
+  preferredFormat,
   onOpenInStudio,
   onToggleFavorite,
   onRenameProject,
@@ -71,6 +78,8 @@ export function ProjectsDashboard({
   });
 
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [playbackTime, setPlaybackTime] = useState(0);
+  const [playbackDuration, setPlaybackDuration] = useState(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
@@ -78,6 +87,7 @@ export function ProjectsDashboard({
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeUrlRef = useRef<string | null>(null);
+  const cancelEditRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -127,7 +137,20 @@ export function ProjectsDashboard({
 
       const audio = new Audio(url);
       audioRef.current = audio;
-      audio.onended = () => setPlayingId(null);
+      setPlaybackTime(0);
+      setPlaybackDuration(rendered.durationSec);
+      audio.onloadedmetadata = () => {
+        if (Number.isFinite(audio.duration) && audio.duration > 0) {
+          setPlaybackDuration(audio.duration);
+        }
+      };
+      audio.ontimeupdate = () => {
+        setPlaybackTime(audio.currentTime);
+      };
+      audio.onended = () => {
+        setPlayingId(null);
+        setPlaybackTime(0);
+      };
       setPlayingId(project.id);
       await audio.play();
     } catch {
@@ -145,7 +168,25 @@ export function ProjectsDashboard({
     }
   };
 
+  const handleQuickSrtExport = (project: ProjectWithAudio) => {
+    try {
+      const segments =
+        project.speakerSegments && project.speakerSegments.length > 0
+          ? project.speakerSegments
+          : splitScriptIntoTimedSegments(project.text, project.durationSec);
+      const { filename } = exportSrtSubtitles(project.title, project.language, segments);
+      setStatusMessage(`Exported ${filename}`);
+    } catch (err) {
+      setStatusMessage(err instanceof Error ? err.message : 'SRT export failed.');
+    }
+  };
+
   const commitRename = (id: string) => {
+    if (cancelEditRef.current) {
+      cancelEditRef.current = false;
+      setEditingId(null);
+      return;
+    }
     const trimmed = draftTitle.trim();
     if (trimmed) {
       onRenameProject(id, trimmed);
@@ -309,7 +350,7 @@ export function ProjectsDashboard({
               onChange={(e) =>
                 setFilters((f) => ({ ...f, sortBy: e.target.value as ProjectSortKey }))
               }
-              className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:border-blue-700"
+              className="h-10 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 leading-normal focus:border-blue-700"
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
@@ -387,6 +428,10 @@ export function ProjectsDashboard({
               const style = getNarratorStyle(project.styleId);
               const isConfirmingDelete = confirmDeleteId === project.id;
               const isEditing = editingId === project.id;
+              const rowProgress =
+                isPlaying && playbackDuration > 0
+                  ? Math.min(1, playbackTime / playbackDuration)
+                  : 0;
 
               return (
                 <li
@@ -436,6 +481,13 @@ export function ProjectsDashboard({
                               value={draftTitle}
                               onChange={(e) => setDraftTitle(e.target.value)}
                               autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  cancelEditRef.current = true;
+                                  setEditingId(null);
+                                }
+                              }}
                               onBlur={() => commitRename(project.id)}
                               className="h-8 px-2.5 rounded border border-blue-700 text-sm font-medium text-slate-900 flex-1 min-w-0"
                             />
@@ -447,10 +499,11 @@ export function ProjectsDashboard({
                             </button>
                           </form>
                         ) : (
-                          <div className="flex items-baseline gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <button
                               type="button"
                               onClick={() => {
+                                cancelEditRef.current = false;
                                 setEditingId(project.id);
                                 setDraftTitle(project.title);
                               }}
@@ -459,6 +512,23 @@ export function ProjectsDashboard({
                             >
                               {project.title}
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                cancelEditRef.current = false;
+                                setEditingId(project.id);
+                                setDraftTitle(project.title);
+                              }}
+                              aria-label={`Rename ${project.title}`}
+                              className="w-6 h-6 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center shrink-0"
+                            >
+                              <Pencil className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                            {project.isDemoSeed && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium shrink-0">
+                                Demo Tone
+                              </span>
+                            )}
                           </div>
                         )}
 
@@ -476,11 +546,15 @@ export function ProjectsDashboard({
                           <span>
                             {project.source === 'recording'
                               ? 'Microphone'
-                              : `${formatVoiceDisplayName(project.voiceName, project.language)} · ${style.label}`}
+                              : project.speakerSegments && project.speakerSegments.length > 0
+                                ? `${new Set(project.speakerSegments.map((s) => s.speaker)).size}-Speaker Episode`
+                                : `${formatVoiceDisplayName(project.voiceName, project.language)} · ${style.label}`}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums">
-                            {formatDuration(project.durationSec)}
+                            {isPlaying
+                              ? `${formatDurationPrecise(playbackTime)} / ${formatDurationPrecise(playbackDuration)}`
+                              : formatDuration(project.durationSec)}
                           </span>
                           {(project.speed !== 1 || project.pitchSemitones !== 0) && (
                             <>
@@ -494,6 +568,23 @@ export function ProjectsDashboard({
                           <span aria-hidden="true">·</span>
                           <span>{formatDateShort(project.createdAt)}</span>
                         </div>
+
+                        {isPlaying && (
+                          <div className="mt-2 flex items-center gap-[2px] h-5 max-w-xs">
+                            {project.waveformPeaks.slice(0, 32).map((p, idx) => {
+                              const barRatio = idx / 31;
+                              return (
+                                <span
+                                  key={idx}
+                                  className={`flex-1 rounded-full transition-colors ${
+                                    barRatio <= rowProgress ? 'bg-blue-700' : 'bg-slate-200'
+                                  }`}
+                                  style={{ height: `${Math.max(16, Math.round(p * 100))}%` }}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -503,22 +594,29 @@ export function ProjectsDashboard({
                         aria-hidden="true"
                         className="hidden xl:flex items-center gap-[2px] w-24 h-7 mr-2"
                       >
-                        {project.waveformPeaks.slice(0, 24).map((p, idx) => (
-                          <span
-                            key={idx}
-                            className={`flex-1 rounded-full ${
-                              isPlaying ? 'bg-blue-700' : 'bg-slate-200'
-                            }`}
-                            style={{ height: `${Math.max(16, Math.round(p * 100))}%` }}
-                          />
-                        ))}
+                        {project.waveformPeaks.slice(0, 24).map((p, idx) => {
+                          const barRatio = idx / 23;
+                          return (
+                            <span
+                              key={idx}
+                              className={`flex-1 rounded-full ${
+                                isPlaying && barRatio <= rowProgress
+                                  ? 'bg-blue-700'
+                                  : isPlaying
+                                    ? 'bg-blue-200'
+                                    : 'bg-slate-200'
+                              }`}
+                              style={{ height: `${Math.max(16, Math.round(p * 100))}%` }}
+                            />
+                          );
+                        })}
                       </div>
 
                       <button
                         type="button"
                         onClick={() => onOpenInStudio(project)}
                         aria-label={`Open ${project.title} in Studio`}
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <span>Open</span>
                         <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -528,7 +626,11 @@ export function ProjectsDashboard({
                         type="button"
                         onClick={() => handleQuickExport(project, 'mp3')}
                         aria-label={`Export ${project.title} as MP3`}
-                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono font-medium text-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap ${
+                          preferredFormat === 'mp3'
+                            ? 'bg-slate-900 text-white hover:bg-slate-800'
+                            : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                        }`}
                       >
                         <Download className="w-3 h-3" aria-hidden="true" />
                         <span>MP3</span>
@@ -538,7 +640,11 @@ export function ProjectsDashboard({
                         type="button"
                         onClick={() => handleQuickExport(project, 'wav')}
                         aria-label={`Export ${project.title} as WAV`}
-                        className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono font-medium text-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap ${
+                          preferredFormat === 'wav'
+                            ? 'bg-slate-900 text-white hover:bg-slate-800'
+                            : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                        }`}
                       >
                         <Download className="w-3 h-3" aria-hidden="true" />
                         <span>WAV</span>
@@ -546,10 +652,20 @@ export function ProjectsDashboard({
 
                       <button
                         type="button"
+                        onClick={() => handleQuickSrtExport(project)}
+                        aria-label={`Export ${project.title} subtitles as SRT`}
+                        className="min-h-[36px] px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono font-medium text-slate-700 inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <FileText className="w-3 h-3" aria-hidden="true" />
+                        <span>SRT</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => onDuplicateProject(project)}
                         aria-label={`Duplicate ${project.title}`}
                         title="Duplicate project"
-                        className="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -563,7 +679,7 @@ export function ProjectsDashboard({
                             : `Star ${project.title}`
                         }
                         aria-pressed={project.favorite}
-                        className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                           project.favorite
                             ? 'text-amber-600 bg-amber-50'
                             : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
@@ -587,14 +703,14 @@ export function ProjectsDashboard({
                               onDeleteProject(project.id);
                               setConfirmDeleteId(null);
                             }}
-                            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-medium whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-medium whitespace-nowrap"
                           >
                             Confirm
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="min-h-[36px] px-2 py-1 rounded-lg border border-slate-200 text-xs text-slate-600"
+                            className="min-h-[34px] px-2 py-1 rounded-lg border border-slate-200 text-xs text-slate-600"
                           >
                             Cancel
                           </button>
@@ -604,7 +720,7 @@ export function ProjectsDashboard({
                           type="button"
                           onClick={() => setConfirmDeleteId(project.id)}
                           aria-label={`Delete ${project.title}`}
-                          className="w-9 h-9 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors"
+                          className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>

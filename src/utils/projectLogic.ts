@@ -183,6 +183,104 @@ function splitRawSentences(text: string): string[] {
 }
 
 /**
+ * Splits a long script into cleanly bounded chapters (<= maxChars each)
+ * without dropping characters, preferring paragraph, sentence, then space boundaries.
+ */
+export function splitLongScriptIntoChapters(text: string, maxChars = 3500): string[] {
+  const normalized = text.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return [];
+  if (normalized.length <= maxChars) return [normalized];
+
+  const chapters: string[] = [];
+  let cursor = 0;
+
+  while (cursor < normalized.length) {
+    while (cursor < normalized.length && /\s/.test(normalized[cursor])) {
+      cursor += 1;
+    }
+    if (cursor >= normalized.length) break;
+
+    if (normalized.length - cursor <= maxChars) {
+      const tail = normalized.slice(cursor).trim();
+      if (tail) chapters.push(tail);
+      break;
+    }
+
+    const windowEnd = cursor + maxChars;
+    const minSearchStart = cursor + Math.floor(maxChars * 0.45);
+    const slice = normalized.slice(cursor, windowEnd);
+
+    let splitAt = -1;
+    const paraBreak = slice.lastIndexOf('\n\n');
+    if (paraBreak > 0 && cursor + paraBreak >= minSearchStart) {
+      splitAt = cursor + paraBreak;
+    }
+
+    if (splitAt < 0) {
+      const lineBreak = slice.lastIndexOf('\n');
+      if (lineBreak > 0 && cursor + lineBreak >= minSearchStart) {
+        splitAt = cursor + lineBreak;
+      }
+    }
+
+    if (splitAt < 0) {
+      const sentenceMatches = [...slice.matchAll(/[。！？；.!?]+(?=\s|$)/g)];
+      if (sentenceMatches.length > 0) {
+        const lastMatch = sentenceMatches[sentenceMatches.length - 1];
+        if (typeof lastMatch.index === 'number') {
+          const candidate = cursor + lastMatch.index + lastMatch[0].length;
+          if (candidate >= minSearchStart) {
+            splitAt = candidate;
+          }
+        }
+      }
+    }
+
+    if (splitAt < 0) {
+      const spaceBreak = slice.lastIndexOf(' ');
+      if (spaceBreak > 0 && cursor + spaceBreak >= minSearchStart) {
+        splitAt = cursor + spaceBreak;
+      }
+    }
+
+    if (splitAt <= cursor) {
+      splitAt = windowEnd;
+    }
+
+    const chunk = normalized.slice(cursor, splitAt).trim();
+    if (chunk) {
+      chapters.push(chunk);
+    }
+    cursor = splitAt;
+  }
+
+  return chapters;
+}
+
+export function formatSrtTimestamp(seconds: number): string {
+  const safeMs = Math.max(0, Math.round(seconds * 1000));
+  const hours = Math.floor(safeMs / 3_600_000);
+  const mins = Math.floor((safeMs % 3_600_000) / 60_000);
+  const secs = Math.floor((safeMs % 60_000) / 1000);
+  const ms = safeMs % 1000;
+  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+export function buildSrtSubtitles(
+  segments: Array<{ text: string; startSec: number; endSec: number; speaker?: string }>
+): string {
+  const valid = segments.filter((s) => s.text.trim().length > 0);
+  return valid
+    .map((seg, idx) => {
+      const start = formatSrtTimestamp(seg.startSec);
+      const end = formatSrtTimestamp(Math.max(seg.startSec + 0.1, seg.endSec));
+      const line = seg.speaker ? `[${seg.speaker}] ${seg.text.trim()}` : seg.text.trim();
+      return `${idx + 1}\n${start} --> ${end}\n${line}`;
+    })
+    .join('\n\n');
+}
+
+/**
  * Splits a script into proportionally timed segments across an audio clip's duration
  * so the waveform player can show interactive chapter markers and live teleprompter sync.
  */

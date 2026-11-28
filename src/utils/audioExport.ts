@@ -1,6 +1,10 @@
-import type { ExportFormat, ProjectWithAudio } from '../types/audio';
+import type { ExportFormat, LanguageCode, ProjectWithAudio } from '../types/audio';
 import { decodeWav, encodeMp3, encodeWav, processSpeedAndPitch } from './audioProcessing';
-import { buildExportFilename, type Mp3BitrateKbps } from './projectLogic';
+import {
+  buildExportFilename,
+  buildSrtSubtitles,
+  type Mp3BitrateKbps,
+} from './projectLogic';
 
 export interface RenderedAudioAsset {
   blob: Blob;
@@ -95,7 +99,7 @@ export async function shareOrDownloadAudio(
       if (canShareFiles) {
         await navigator.share({
           title: project.title,
-          text: `Audio exported from Aveslution Voice (${format.toUpperCase()})`,
+          text: `Audio exported from AvESLuTion Voice (${format.toUpperCase()})`,
           files: [file],
         });
         return 'shared';
@@ -115,4 +119,21 @@ export function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function exportSrtSubtitles(
+  title: string,
+  language: LanguageCode,
+  segments: Array<{ text: string; startSec: number; endSec: number; speaker?: string }>
+): { filename: string; byteSize: number; cueCount: number } {
+  const srt = buildSrtSubtitles(segments);
+  const baseName = buildExportFilename(title, 'wav', language).replace(/\.wav$/i, '');
+  const filename = `${baseName}.srt`;
+  const blob = new Blob([srt], { type: 'application/x-subrip;charset=utf-8' });
+  triggerBrowserDownload(blob, filename);
+  return {
+    filename,
+    byteSize: blob.size,
+    cueCount: segments.filter((s) => s.text.trim().length > 0).length,
+  };
 }

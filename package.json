@@ -1,14 +1,16 @@
 {
-  "name": "react-example",
+  "name": "aveslution-voice",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.ts",
+    "dev": "bun --bun server.ts",
+    "start": "bun --bun server.ts",
     "build": "vite build",
+    "build:exe": "bun run scripts/build-exe.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "bun -e \"require('fs').rmSync('dist', { recursive: true, force: true }); require('fs').rmSync('server.js', { force: true });\"",
+    "test": "bun test",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
