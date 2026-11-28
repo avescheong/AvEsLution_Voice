@@ -6,7 +6,14 @@ const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const GENERATED_DIR = path.join(ROOT_DIR, 'src', 'generated');
 const EMBEDDED_FILE = path.join(GENERATED_DIR, 'embeddedDist.ts');
-const OUT_EXE = path.join(ROOT_DIR, 'AvESLuTion_Voice.exe');
+const outfileArgIdx = process.argv.indexOf('--outfile');
+const customOutfile =
+  outfileArgIdx !== -1 && process.argv[outfileArgIdx + 1]
+    ? process.argv[outfileArgIdx + 1]
+    : 'AvESLuTion_Voice.exe';
+const OUT_EXE = path.isAbsolute(customOutfile)
+  ? customOutfile
+  : path.join(ROOT_DIR, customOutfile);
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

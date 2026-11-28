@@ -6,6 +6,7 @@ import http from 'http';
 import path from 'path';
 import { EMBEDDED_DIST } from '../generated/embeddedDist.ts';
 import { createApiApp, isConfiguredKey } from './createApiApp.ts';
+import { isArthurOfflineReady } from './offlineArthurTts.ts';
 
 function loadSidecarEnv(): void {
   const candidates = Array.from(
@@ -127,11 +128,19 @@ async function startStandalone(): Promise<void> {
   const boundPort = await listenWithFallback(app, preferredPort);
   const url = `http://localhost:${boundPort}`;
   const hasEnvKey = isConfiguredKey(process.env.GEMINI_API_KEY);
+  const arthurOffline = isArthurOfflineReady();
 
   console.log('');
   console.log('==========================================================');
   console.log('  AvESLuTion Voice — Text to Audio Studio');
   console.log(`  App URL : ${url}`);
+  console.log(
+    `  Offline : ${
+      arthurOffline
+        ? 'Arthur (Old Man · Aged Baritone · F5-TTS Clone) Ready'
+        : 'Not found (place offline_voices/arthur next to AvESLuTion_Voice.exe)'
+    }`
+  );
   console.log(
     `  API Key : ${
       hasEnvKey

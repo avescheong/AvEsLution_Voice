@@ -89,6 +89,8 @@ export default function App() {
   const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
   const [clientApiKey, setClientApiKey] = useState<string>(() => loadClientApiKey());
+  const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>([]);
+  const [preferOfflineArthur, setPreferOfflineArthur] = useState(true);
   const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
   useEffect(() => {
@@ -104,9 +106,13 @@ export default function App() {
     let mounted = true;
     fetch('/api/status')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { hasServerApiKey?: boolean } | null) => {
-        if (mounted && data && typeof data.hasServerApiKey === 'boolean') {
+      .then((data: { hasServerApiKey?: boolean; offlineVoices?: VoiceName[] } | null) => {
+        if (!mounted || !data) return;
+        if (typeof data.hasServerApiKey === 'boolean') {
           setHasServerApiKey(data.hasServerApiKey);
+        }
+        if (Array.isArray(data.offlineVoices)) {
+          setOfflineVoices(data.offlineVoices);
         }
       })
       .catch(() => {
@@ -329,6 +335,11 @@ export default function App() {
     setIsGenerating(true);
 
     try {
+      const useOfflineArthur =
+        voiceName === 'ElderMan' &&
+        offlineVoices.includes('ElderMan') &&
+        (!hasApiKey || preferOfflineArthur);
+
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
         headers: buildJsonApiHeaders(clientApiKey),
@@ -338,6 +349,7 @@ export default function App() {
           voiceName,
           styleId,
           customNote: customNote.trim() || undefined,
+          preferOffline: useOfflineArthur,
         }),
       });
 
@@ -625,6 +637,17 @@ export default function App() {
               onFormatChange={setPreferredFormat}
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
+              offlineVoices={offlineVoices}
+              preferOfflineArthur={preferOfflineArthur}
+              onPreferOfflineArthurChange={setPreferOfflineArthur}
+              onUseArthurOffline={() => {
+                setVoiceName('ElderMan');
+                setLanguage('en');
+                setPreferOfflineArthur(true);
+                setValidationError(null);
+                setGenerationError(null);
+                setTranslationError(null);
+              }}
               onOpenSettings={() => setActiveTab('settings')}
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
@@ -677,6 +700,7 @@ export default function App() {
               selectedStyle={styleId}
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
+              offlineVoices={offlineVoices}
               onUseVoiceInStudio={(nextVoice, nextLang, nextStyle) => {
                 setVoiceName(nextVoice);
                 setLanguage(nextLang);
@@ -702,6 +726,7 @@ export default function App() {
               onFormatChange={setPreferredFormat}
               hasServerApiKey={hasServerApiKey}
               clientApiKey={clientApiKey}
+              offlineVoices={offlineVoices}
               onSaveClientApiKey={handleSaveClientApiKey}
               onClearClientApiKey={handleClearClientApiKey}
             />

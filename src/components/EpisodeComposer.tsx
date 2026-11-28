@@ -37,6 +37,7 @@ interface EpisodeComposerProps {
   preferredFormat: ExportFormat;
   hasApiKey: boolean;
   clientApiKey: string;
+  offlineVoices: VoiceName[];
   allProjects: ProjectWithAudio[];
   onOpenSettings: () => void;
   onCreateMasterProject: (project: ProjectWithAudio) => Promise<void>;
@@ -55,6 +56,7 @@ export function EpisodeComposer({
   preferredFormat,
   hasApiKey,
   clientApiKey,
+  offlineVoices,
   allProjects,
   onOpenSettings,
   onCreateMasterProject,
@@ -157,9 +159,11 @@ export function EpisodeComposer({
       setDialogueError('Add at least one speaker line before synthesizing.');
       return;
     }
-    if (!hasApiKey) {
+    const offlineSet = new Set(offlineVoices);
+    const needsCloudKey = activeTurns.some((t) => !offlineSet.has(t.voiceName));
+    if (!hasApiKey && needsCloudKey) {
       setDialogueError(
-        'Gemini API key is required for multi-voice neural synthesis. Add a key in Settings or use "Stitch Library Clips" for instant offline merging.'
+        'Only Arthur (Old Man · Aged Baritone) is installed for offline generation. Switch all turns to Arthur for offline synthesis, add a Gemini API key in Settings, or use "Stitch Library Clips".'
       );
       return;
     }
@@ -185,6 +189,7 @@ export function EpisodeComposer({
             language,
             voiceName: turn.voiceName,
             styleId: turn.styleId,
+            preferOffline: !hasApiKey && offlineSet.has(turn.voiceName),
           }),
         });
         const payload = (await response.json()) as {

@@ -14,6 +14,11 @@ import {
   buildAveslutionLockupSvg,
 } from '../utils/brandLogo.ts';
 import { getAccentPreset, normalizeThemePreferences } from '../utils/themeConfig.ts';
+import {
+  getAvailableOfflineVoices,
+  isArthurOfflineReady,
+  synthesizeArthurOffline,
+} from './offlineArthurTts.ts';
 
 const ALLOWED_VOICES: ReadonlySet<VoiceName> = new Set(
   VOICE_PROFILES.map((v) => v.id)
@@ -260,6 +265,7 @@ export function createApiApp(): express.Express {
     res.json({
       status: 'ok',
       hasServerApiKey: isConfiguredKey(process.env.GEMINI_API_KEY),
+      offlineVoices: getAvailableOfflineVoices(),
     });
   });
 
@@ -421,6 +427,7 @@ export function createApiApp(): express.Express {
         voiceName?: unknown;
         styleId?: unknown;
         customNote?: unknown;
+        preferOffline?: unknown;
       };
 
       const rawText = typeof body.text === 'string' ? body.text.trim() : '';
@@ -467,6 +474,28 @@ export function createApiApp(): express.Express {
       const styleInstruction = styleParts.join('. ');
 
       const { key: apiKey } = resolveApiKey(req);
+      const useOfflineArthur =
+        voiceName === 'ElderMan' &&
+        isArthurOfflineReady() &&
+        (!apiKey || body.preferOffline === true);
+
+      if (useOfflineArthur) {
+        const offlineResult = await synthesizeArthurOffline({
+          text: rawText,
+          language,
+          styleId,
+        });
+        res.json({
+          audioBase64: offlineResult.base64Audio,
+          mimeType: offlineResult.mimeType,
+          language,
+          voiceName,
+          styleId,
+          engine: 'offline-arthur',
+        });
+        return;
+      }
+
       const { base64Audio, mimeType } = await synthesizeWithRetry({
         model: voiceProfile.ttsModel,
         text: rawText,
@@ -482,6 +511,7 @@ export function createApiApp(): express.Express {
         language,
         voiceName,
         styleId,
+        engine: 'gemini-cloud',
       });
     } catch (error) {
       const message = extractReadableError(error);

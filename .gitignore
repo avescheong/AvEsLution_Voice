@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 src/generated/
+offline_voices/
 *.exe
 coverage/
 .DS_Store

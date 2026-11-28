@@ -72,11 +72,15 @@ This outputs `AvESLuTion_Voice.exe` in the project root. You can copy or move it
 
 ---
 
-## Gemini API Key Setup (Optional for Offline Mode)
+## Gemini API Key & Permanent Offline Arthur Voice
 
-Offline playback, speed/pitch DSP, microphone recording, audio file upload, **Stitch Library Clips**, and MP3/WAV/SRT export work out of the box with **no API key**.
+Offline playback, speed/pitch DSP, microphone recording, audio file upload, **Stitch Library Clips**, MP3/WAV/SRT export, and **Arthur (`Old Man · Aged Baritone`)** zero-shot neural voice cloning (English & Mandarin Chinese) work out of the box with **no API key**.
 
-To enable **Gemini Neural TTS** and **AI EN ↔ ZH Script Translation**, configure an API key using either method:
+### Permanent Offline Voice Asset (`Arthur — Old Man · Aged Baritone`)
+- Powered by **F5-TTS v1 Base** on local CUDA GPU (`RTX 3070`) / CPU inside `offline_voices/arthur/` using your clean studio reference voice (`arthur_ref.wav` + `arthur_ref.txt`), pre-cached weights (`hf_cache/`), and isolated Python 3.11 environment (`venv/`).
+- When running `AvESLuTion_Voice.exe`, keep the `offline_voices/` folder next to the `.exe` to retain offline Arthur voice cloning.
+
+To enable all **11 Cloud Gemini Voices** and **AI EN ↔ ZH Script Translation**, configure an API key using either method:
 
 1. **In the App UI**:
    - Open **Settings → Gemini Speech & Translation Engine**.
@@ -113,7 +117,8 @@ To enable **Gemini Neural TTS** and **AI EN ↔ ZH Script Translation**, configu
 | `bun run build` | Build production frontend assets into `dist/` |
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
 | `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` |
-| `bun test` | Run unit tests across `src/utils/*.test.ts` |
+| `bun run setup:arthur-offline` | Verify the local offline Arthur F5-TTS voice clone asset installation |
+| `bun test` | Run unit tests across `src/utils/*.test.ts` and `src/server/*.test.ts` |
 | `bun run lint` | Run TypeScript type-checking (`tsc --noEmit`) |
 | `bun run clean` | Remove `dist/` build artifacts |
 
@@ -126,11 +131,14 @@ AvEsLution_Voice/
 ├── index.html                  # App shell, fonts, metadata & favicon link
 ├── server.ts                   # Dev/prod Express + Vite entry server
 ├── scripts/
-│   └── build-exe.ts            # Bundles dist/ and compiles AvESLuTion_Voice.exe
+│   ├── arthur_f5_worker.py     # Persistent warm CUDA/CPU F5-TTS worker for offline Arthur cloning
+│   ├── build-exe.ts            # Bundles dist/ and compiles AvESLuTion_Voice.exe
+│   └── install-arthur-offline.ts # Verifies offline Arthur F5-TTS assets and venv
 └── src/
     ├── App.tsx                 # Root state, IndexedDB hydration & tab routing
     ├── server/
     │   ├── createApiApp.ts     # Shared Express API routes (/api/tts/generate, /api/translate, /api/status, /api/settings/verify-key)
+    │   ├── offlineArthurTts.ts # Offline Arthur F5-TTS synthesis bridge & audio post-processing
     │   └── standalone.ts       # Embedded static asset server for Windows .exe
     ├── components/
     │   ├── StudioView.tsx      # Script editor, chapters, voice/style & acoustic controls

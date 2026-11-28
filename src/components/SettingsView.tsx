@@ -11,7 +11,7 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import type { ExportFormat } from '../types/audio';
+import type { ExportFormat, VoiceName } from '../types/audio';
 import { buildJsonApiHeaders } from '../utils/apiKeyStore';
 import {
   buildAveslutionIconSvg,
@@ -39,6 +39,7 @@ interface SettingsViewProps {
   onFormatChange: (format: ExportFormat) => void;
   hasServerApiKey: boolean;
   clientApiKey: string;
+  offlineVoices: VoiceName[];
   onSaveClientApiKey: (apiKey: string) => void;
   onClearClientApiKey: () => void;
 }
@@ -106,6 +107,7 @@ export function SettingsView({
   onFormatChange,
   hasServerApiKey,
   clientApiKey,
+  offlineVoices,
   onSaveClientApiKey,
   onClearClientApiKey,
 }: SettingsViewProps) {
@@ -328,6 +330,26 @@ export function SettingsView({
             <span>{keyStatus.message}</span>
           </p>
         )}
+
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
+            <span className="text-slate-600">
+              {offlineVoices.includes('ElderMan')
+                ? 'Arthur (Old Man · Aged Baritone) — F5-TTS Voice Clone Ready (EN & ZH)'
+                : 'Not installed in offline_voices/arthur'}
+            </span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+              offlineVoices.includes('ElderMan')
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {offlineVoices.includes('ElderMan') ? 'Arthur Offline Ready' : 'Not Installed'}
+          </span>
+        </div>
       </section>
 
       {/* Live Workspace Brand Preview & Logo Kit */}

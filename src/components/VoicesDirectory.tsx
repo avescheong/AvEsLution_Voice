@@ -23,6 +23,7 @@ interface VoicesDirectoryProps {
   selectedStyle: NarratorStyleId;
   hasApiKey: boolean;
   clientApiKey: string;
+  offlineVoices: VoiceName[];
   onUseVoiceInStudio: (voice: VoiceName, language: LanguageCode, style: NarratorStyleId) => void;
   onUseStyleInStudio: (style: NarratorStyleId) => void;
 }
@@ -33,6 +34,7 @@ export function VoicesDirectory({
   selectedStyle,
   hasApiKey,
   clientApiKey,
+  offlineVoices,
   onUseVoiceInStudio,
   onUseStyleInStudio,
 }: VoicesDirectoryProps) {
@@ -76,8 +78,9 @@ export function VoicesDirectory({
 
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn;
+    const isOfflineReady = offlineVoices.includes(voiceId);
 
-    if (!hasApiKey) {
+    if (!hasApiKey && !isOfflineReady) {
       const pitchShift =
         voice.ageGroup === 'child'
           ? 1.35
@@ -110,7 +113,8 @@ export function VoicesDirectory({
       return;
     }
 
-    const cacheKey = `${voiceId}:${auditionLanguage}:${auditionStyle}`;
+    const useOfflineForSample = isOfflineReady && !hasApiKey;
+    const cacheKey = `${voiceId}:${auditionLanguage}:${auditionStyle}:${useOfflineForSample ? 'offline' : 'cloud'}`;
     const cachedUrl = cacheRef.current.get(cacheKey);
     if (cachedUrl) {
       const audio = new Audio(cachedUrl);
@@ -131,14 +135,22 @@ export function VoicesDirectory({
           language: auditionLanguage,
           voiceName: voiceId,
           styleId: auditionStyle,
+          preferOffline: useOfflineForSample,
         }),
       });
       const payload = (await response.json()) as {
         audioBase64?: string;
+        engine?: string;
         error?: string;
       };
       if (!response.ok || !payload.audioBase64) {
         throw new Error(payload.error || 'Could not generate voice preview.');
+      }
+
+      if (payload.engine === 'offline-arthur') {
+        setAuditionNotice(
+          `Auditioning ${voice.name} via permanent offline Aged Baritone neural voice asset.`
+        );
       }
 
       const bytes = base64ToUint8Array(payload.audioBase64);
@@ -311,6 +323,11 @@ export function VoicesDirectory({
                     {isSelected && (
                       <span className="text-xs font-medium text-blue-700">
                         · Active in Studio
+                      </span>
+                    )}
+                    {offlineVoices.includes(voice.id) && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                        Offline Ready
                       </span>
                     )}
                   </div>

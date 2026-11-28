@@ -73,6 +73,10 @@ interface StudioViewProps {
   onFormatChange: (format: ExportFormat) => void;
   hasApiKey: boolean;
   clientApiKey: string;
+  offlineVoices: VoiceName[];
+  preferOfflineArthur: boolean;
+  onPreferOfflineArthurChange: (prefer: boolean) => void;
+  onUseArthurOffline: () => void;
   onOpenSettings: () => void;
   onGenerate: () => void;
   isGenerating: boolean;
@@ -129,6 +133,10 @@ export function StudioView({
   onFormatChange,
   hasApiKey,
   clientApiKey,
+  offlineVoices,
+  preferOfflineArthur,
+  onPreferOfflineArthurChange,
+  onUseArthurOffline,
   onOpenSettings,
   onGenerate,
   isGenerating,
@@ -277,8 +285,9 @@ export function StudioView({
 
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = language === 'zh' ? voice.sampleZh : voice.sampleEn;
+    const isOfflineReady = offlineVoices.includes(voiceId);
 
-    if (!hasApiKey) {
+    if (!hasApiKey && !isOfflineReady) {
       const pitchShift =
         voice.ageGroup === 'child'
           ? 1.35
@@ -307,7 +316,8 @@ export function StudioView({
       return;
     }
 
-    const cacheKey = `${voiceId}:${language}:${styleId}`;
+    const useOfflinePreview = isOfflineReady && (!hasApiKey || preferOfflineArthur);
+    const cacheKey = `${voiceId}:${language}:${styleId}:${useOfflinePreview ? 'offline' : 'cloud'}`;
     const cachedUrl = previewCacheRef.current.get(cacheKey);
     if (cachedUrl) {
       const audio = new Audio(cachedUrl);
@@ -328,14 +338,20 @@ export function StudioView({
           language,
           voiceName: voiceId,
           styleId,
+          preferOffline: useOfflinePreview,
         }),
       });
       const payload = (await response.json()) as {
         audioBase64?: string;
+        engine?: string;
         error?: string;
       };
       if (!response.ok || !payload.audioBase64) {
         throw new Error(payload.error || 'Voice preview failed.');
+      }
+
+      if (payload.engine === 'offline-arthur') {
+        setPreviewNotice('Auditioning Arthur via permanent offline neural voice asset.');
       }
 
       const bytes = base64ToUint8Array(payload.audioBase64);
@@ -415,6 +431,7 @@ export function StudioView({
               preferredFormat={preferredFormat}
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
+              offlineVoices={offlineVoices}
               allProjects={allProjects}
               onOpenSettings={onOpenSettings}
               onCreateMasterProject={onCreateMasterProject}
@@ -427,18 +444,29 @@ export function StudioView({
               className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
             >
               <span className="flex-1 min-w-[200px]">
-                Running in local studio mode — offline DSP, clip stitching & browser voice
-                auditions work immediately. Add a Gemini API key for neural studio TTS & AI
-                translation.
+                {offlineVoices.includes('ElderMan')
+                  ? 'Offline studio mode — Arthur (Old Man · Aged Baritone), DSP tuning & clip stitching run 100% offline. Add a Gemini API key for all 11 voices & AI translation.'
+                  : 'Running in local studio mode — offline DSP, clip stitching & browser voice auditions work immediately. Add a Gemini API key for neural studio TTS & AI translation.'}
               </span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="min-h-[32px] px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <KeyRound className="w-3 h-3" aria-hidden="true" />
-                <span>Configure API Key</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {offlineVoices.includes('ElderMan') && (
+                  <button
+                    type="button"
+                    onClick={onUseArthurOffline}
+                    className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span>Use Arthur Offline</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="min-h-[32px] px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <KeyRound className="w-3 h-3" aria-hidden="true" />
+                  <span>Configure API Key</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -976,6 +1004,11 @@ export function StudioView({
                         >
                           {voice.name}
                         </span>
+                        {offlineVoices.includes(voice.id) && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
+                            Offline Ready
+                          </span>
+                        )}
                         {language === 'zh' && (
                           <span className="text-[11px] text-slate-500">{voice.zhName}</span>
                         )}
@@ -1203,6 +1236,25 @@ export function StudioView({
 
         {studioMode === 'single' && (
           <>
+            {voiceName === 'ElderMan' && offlineVoices.includes('ElderMan') && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
+                <span className="font-medium">
+                  {!hasApiKey || preferOfflineArthur
+                    ? 'Permanent Offline Engine · Arthur'
+                    : 'Cloud Gemini TTS · Arthur'}
+                </span>
+                {hasApiKey && (
+                  <button
+                    type="button"
+                    onClick={() => onPreferOfflineArthurChange(!preferOfflineArthur)}
+                    className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                  >
+                    {preferOfflineArthur ? 'Use Cloud Instead' : 'Use Offline Asset'}
+                  </button>
+                )}
+              </div>
+            )}
+
             {(generationError || validationError) && (
               <p
                 role="alert"
@@ -1225,7 +1277,13 @@ export function StudioView({
                   <span>Synthesizing Audio...</span>
                 </>
               ) : (
-                <span>Generate Audio</span>
+                <span>
+                  {voiceName === 'ElderMan' &&
+                  offlineVoices.includes('ElderMan') &&
+                  (!hasApiKey || preferOfflineArthur)
+                    ? 'Generate Audio (Offline · Arthur)'
+                    : 'Generate Audio'}
+                </span>
               )}
             </button>
           </>
