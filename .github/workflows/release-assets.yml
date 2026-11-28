@@ -2,17 +2,23 @@ name: Publish Downloadable Offline Voices & App Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag name (e.g. v1.0.0)'
+        description: 'Release tag name (e.g. v1.0.0 or latest)'
         required: true
         default: 'v1.0.0'
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-assets-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   package-offline-voices:
@@ -94,21 +100,29 @@ jobs:
           name: windows-executable
           path: release-assets
 
-      - name: Resolve release tag
+      - name: Resolve release tag & title
         id: tag
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            echo "name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=AvESLuTion Voice ${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG_NAME="${{ inputs.release_tag }}"
+            echo "name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+            echo "title=AvESLuTion Voice ${TAG_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "name=latest" >> "$GITHUB_OUTPUT"
+            echo "title=AvESLuTion Voice — Latest Build & Offline Voices" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish GitHub Release with Downloadable Assets
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: "AvESLuTion Voice ${{ steps.tag.outputs.name }}"
+          name: ${{ steps.tag.outputs.title }}
+          make_latest: true
           generate_release_notes: true
           body: |
             ## Downloadable Assets — AvESLuTion Voice

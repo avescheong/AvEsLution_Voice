@@ -18,6 +18,11 @@ import {
   buildAveslutionLockupSvg,
 } from '../utils/brandLogo';
 import {
+  downloadOfflineVoicePack,
+  downloadOfflineVoicesManifest,
+  type ClientOfflinePackKey,
+} from '../utils/offlinePackDownload';
+import {
   ACCENT_PRESETS,
   DEFAULT_THEME,
   FONT_PRESETS,
@@ -112,7 +117,13 @@ export function SettingsView({
   onClearClientApiKey,
 }: SettingsViewProps) {
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
-  const [offlinePackNotice, setOfflinePackNotice] = useState<string | null>(null);
+  const [downloadingPack, setDownloadingPack] = useState<ClientOfflinePackKey | 'manifest' | null>(
+    null
+  );
+  const [offlinePackNotice, setOfflinePackNotice] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState(clientApiKey);
   const [showKey, setShowKey] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
@@ -207,6 +218,48 @@ export function SettingsView({
     const svg = buildAveslutionLockupSvg(activeAccent.highlightHex, activeAccent.swatchHex);
     triggerSvgDownload(svg, `aveslution-voice-lockup-${activeAccent.id}.svg`);
     setDownloadNotice(`Downloaded aveslution-voice-lockup-${activeAccent.id}.svg`);
+  };
+
+  const handleDownloadOfflinePack = async (pack: ClientOfflinePackKey) => {
+    setDownloadingPack(pack);
+    setOfflinePackNotice(null);
+    try {
+      const result = await downloadOfflineVoicePack(pack);
+      setOfflinePackNotice({
+        kind: 'success',
+        message: `Downloaded ${result.filename} (${result.sizeMb} MB).`,
+      });
+    } catch (err) {
+      setOfflinePackNotice({
+        kind: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not package offline voices right now. Please try again.',
+      });
+    } finally {
+      setDownloadingPack(null);
+    }
+  };
+
+  const handleDownloadManifest = async () => {
+    setDownloadingPack('manifest');
+    setOfflinePackNotice(null);
+    try {
+      const filename = await downloadOfflineVoicesManifest();
+      setOfflinePackNotice({
+        kind: 'success',
+        message: `Downloaded ${filename}.`,
+      });
+    } catch (err) {
+      setOfflinePackNotice({
+        kind: 'error',
+        message:
+          err instanceof Error ? err.message : 'Could not download manifest.json right now.',
+      });
+    } finally {
+      setDownloadingPack(null);
+    }
   };
 
   return (
@@ -356,68 +409,88 @@ export function SettingsView({
             aria-label="Downloadable offline voice packs"
             className="flex flex-wrap items-center gap-2 pt-0.5"
           >
-            <a
-              href="/api/offline-voices/download?pack=all"
-              download="AvESLuTion-Voice-Offline-Voices-All.zip"
-              onClick={() =>
-                setOfflinePackNotice(
-                  'Downloading AvESLuTion-Voice-Offline-Voices-All.zip (36 WAVs + Quentin EN/ZH stems + manifest)'
-                )
-              }
-              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadOfflinePack('all')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>All Offline Voices (.zip)</span>
-            </a>
-            <a
-              href="/api/offline-voices/download?pack=quentin"
-              download="AvESLuTion-Voice-Offline-Quentin.zip"
-              onClick={() =>
-                setOfflinePackNotice(
-                  'Downloading AvESLuTion-Voice-Offline-Quentin.zip (12 WAVs + EN/ZH stems)'
-                )
-              }
-              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              {downloadingPack === 'all' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {downloadingPack === 'all' ? 'Packaging All Voices…' : 'All Offline Voices (.zip)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadOfflinePack('quentin')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {downloadingPack === 'quentin' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               <span>Quentin Pack (.zip)</span>
-            </a>
-            <a
-              href="/api/offline-voices/download?pack=clara"
-              download="AvESLuTion-Voice-Offline-Clara.zip"
-              onClick={() =>
-                setOfflinePackNotice('Downloading AvESLuTion-Voice-Offline-Clara.zip (12 WAVs)')
-              }
-              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadOfflinePack('clara')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {downloadingPack === 'clara' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               <span>Clara Pack (.zip)</span>
-            </a>
-            <a
-              href="/api/offline-voices/download?pack=miles"
-              download="AvESLuTion-Voice-Offline-Miles.zip"
-              onClick={() =>
-                setOfflinePackNotice('Downloading AvESLuTion-Voice-Offline-Miles.zip (12 WAVs)')
-              }
-              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadOfflinePack('miles')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {downloadingPack === 'miles' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               <span>Miles Pack (.zip)</span>
-            </a>
-            <a
-              href="/offline-voices/manifest.json"
-              download="aveslution-offline-voices-manifest.json"
-              onClick={() => setOfflinePackNotice('Downloading offline voices manifest.json')}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadManifest()}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-600 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {downloadingPack === 'manifest' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               <span>Manifest (.json)</span>
-            </a>
+            </button>
           </div>
 
           {offlinePackNotice && (
-            <p role="status" className="text-[11px] font-medium text-emerald-700">
-              {offlinePackNotice}
+            <p
+              role="status"
+              className={`text-[11px] font-medium flex items-center gap-1.5 ${
+                offlinePackNotice.kind === 'error' ? 'text-red-700' : 'text-emerald-700'
+              }`}
+            >
+              {offlinePackNotice.kind === 'error' ? (
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{offlinePackNotice.message}</span>
             </p>
           )}
         </div>

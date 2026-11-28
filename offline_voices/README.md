@@ -4,6 +4,8 @@ This directory stores clean, reusable reference stems for offline voice cloning 
 
 ## Included in This Repository (Ready to Download)
 
+- **1-Click Complete Offline Voices Pack**: [`AvESLuTion-Voice-Offline-Voices-All.zip`](AvESLuTion-Voice-Offline-Voices-All.zip) — contains all 36 broadcast-mastered EN & ZH WAV clips for **Quentin**, **Clara**, and **Miles**, plus the clean **Quentin** EN/ZH reference stems and `manifest.json`.
+
 ### `quentin/` — Quentin (Narrator & Educator · Warm Baritone)
 - `quentin_ref.wav` & `quentin_ref.txt` — Clean English reference audio stem and transcript.
 - `quentin_ref_zh.wav` & `quentin_ref_zh.txt` — Clean Mandarin Chinese reference audio stem and transcript.

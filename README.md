@@ -100,21 +100,21 @@ This outputs `AvESLuTion_Voice.exe` in the project root. You can copy or move it
 
 All source code and **all offline voice assets** are tracked directly in Git (protected as binary files in `.gitattributes` and well within GitHub's standard file limits—no Git LFS required):
 
-1. **Clone or Download ZIP from GitHub**:
-   - Click **Code → Download ZIP** (or `git clone <your-repo-url>`) to get the full application plus:
-     - `public/offline-voices/` — all **36 broadcast-mastered `-16 LUFS` WAV clips** (`quentin-*`, `clara-*`, `miles-*` across EN & ZH and all 6 narrator styles) + `manifest.json` (with byte sizes and SHA-256 checksums).
-     - `offline_voices/quentin/` — clean **Quentin** EN & ZH reference WAV stems and transcripts (`quentin_ref.wav`, `quentin_ref.txt`, `quentin_ref_zh.wav`, `quentin_ref_zh.txt`).
-2. **Automated GitHub Releases (1-Click ZIP Packs & Windows `.exe`)**:
-   - Push a version tag (e.g., `git tag v1.0.0 && git push origin v1.0.0`) or click **Actions → Publish Downloadable Offline Voices & App Release → Run workflow** in GitHub.
-   - GitHub Actions automatically tests the project, builds `AvESLuTion_Voice.exe` (with all 36 offline voice clips embedded inside), and publishes downloadable ZIP packs on your **GitHub Releases** page:
+1. **Direct 1-Click Offline Voices ZIP (Right Inside GitHub)**:
+   - Download the complete pre-packaged archive directly from the repository:
+     👉 **[`offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip`](offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip)** — includes all **36 broadcast-mastered `-16 LUFS` WAV clips** (`Quentin`, `Clara`, `Miles` across EN & ZH and all 6 narrator styles), clean **Quentin** EN & ZH reference stems, and `manifest.json`.
+   - Or browse individual audio files directly in [`public/offline-voices/`](public/offline-voices/) and [`offline_voices/quentin/`](offline_voices/quentin/).
+2. **Automated GitHub Releases (Published Automatically on Push to `main`)**:
+   - Every push to `main` (or any `v*` tag / manual **Actions → Run workflow**) automatically runs tests, builds `AvESLuTion_Voice.exe` (with all 36 offline voice clips embedded inside), and publishes/updates the **`latest`** GitHub Release with direct downloads for:
      - `AvESLuTion-Voice-Offline-Voices-All.zip`
      - `AvESLuTion-Voice-Offline-Quentin.zip`
      - `AvESLuTion-Voice-Offline-Clara.zip`
      - `AvESLuTion-Voice-Offline-Miles.zip`
      - `manifest.json` & `AvESLuTion_Voice.exe`
-3. **Download Directly Inside the App or Locally via CLI**:
-   - In the running app, open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**), or **`manifest.json`** in one click.
-   - Locally, run `bun run package:offline-voices` to refresh `public/offline-voices/manifest.json` and export all 4 `.zip` bundles into `releases/`.
+3. **Clone / Pull Locally & Download Inside the App**:
+   - Run `git pull origin main` (or `git clone <your-repo-url>`) to sync everything locally, including all 36 WAV files and Quentin reference stems.
+   - In the running app (including standalone `.exe` and web preview), open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**), or **`manifest.json`** in one click.
+   - Locally, run `bun run package:offline-voices` to refresh `public/offline-voices/manifest.json` and rebuild all `.zip` packs.
 
 ---
 
