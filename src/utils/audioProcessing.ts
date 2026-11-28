@@ -324,6 +324,188 @@ export function processSpeedAndPitch(
   return timeScaleWsola(pitched, sampleRate, tempoRate);
 }
 
+export interface MasteringPresetMeta {
+  id: 'studio' | 'warm' | 'broadcast' | 'raw';
+  label: string;
+  zhLabel: string;
+  description: string;
+}
+
+export const MASTERING_PRESETS: MasteringPresetMeta[] = [
+  {
+    id: 'studio',
+    label: 'Natural Studio',
+    zhLabel: '自然棚录',
+    description: 'Balanced warmth, silky clarity & smooth leveling',
+  },
+  {
+    id: 'warm',
+    label: 'Podcast Warmth',
+    zhLabel: '醇厚播客',
+    description: 'Rich baritone chest resonance & soft de-essing',
+  },
+  {
+    id: 'broadcast',
+    label: 'Broadcast Crisp',
+    zhLabel: '广播通透',
+    description: 'Forward presence & punchy dynamic polish',
+  },
+  {
+    id: 'raw',
+    label: 'Raw Unprocessed',
+    zhLabel: '原始直出',
+    description: 'Unmodified PCM without EQ or compression',
+  },
+];
+
+interface BiquadCoeffs {
+  b0: number;
+  b1: number;
+  b2: number;
+  a1: number;
+  a2: number;
+}
+
+function makeHighPass(sampleRate: number, freq: number, q = 0.707): BiquadCoeffs {
+  const w0 = (2 * Math.PI * Math.min(freq, sampleRate * 0.45)) / sampleRate;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * q);
+  const a0 = 1 + alpha;
+  return {
+    b0: (1 + cosW0) / 2 / a0,
+    b1: -(1 + cosW0) / a0,
+    b2: (1 + cosW0) / 2 / a0,
+    a1: (-2 * cosW0) / a0,
+    a2: (1 - alpha) / a0,
+  };
+}
+
+function makePeakingEq(
+  sampleRate: number,
+  freq: number,
+  q: number,
+  gainDb: number
+): BiquadCoeffs {
+  const A = Math.pow(10, gainDb / 40);
+  const w0 = (2 * Math.PI * Math.min(freq, sampleRate * 0.45)) / sampleRate;
+  const cosW0 = Math.cos(w0);
+  const alpha = Math.sin(w0) / (2 * q);
+  const a0 = 1 + alpha / A;
+  return {
+    b0: (1 + alpha * A) / a0,
+    b1: (-2 * cosW0) / a0,
+    b2: (1 - alpha * A) / a0,
+    a1: (-2 * cosW0) / a0,
+    a2: (1 - alpha / A) / a0,
+  };
+}
+
+function makeLowShelf(
+  sampleRate: number,
+  freq: number,
+  gainDb: number,
+  slope = 1.0
+): BiquadCoeffs {
+  const A = Math.pow(10, gainDb / 40);
+  const w0 = (2 * Math.PI * Math.min(freq, sampleRate * 0.45)) / sampleRate;
+  const cosW0 = Math.cos(w0);
+  const sinW0 = Math.sin(w0);
+  const alpha = (sinW0 / 2) * Math.sqrt((A + 1 / A) * (1 / slope - 1) + 2);
+  const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+  const a0 = A + 1 + (A - 1) * cosW0 + twoSqrtAAlpha;
+  return {
+    b0: (A * (A + 1 - (A - 1) * cosW0 + twoSqrtAAlpha)) / a0,
+    b1: (2 * A * (A - 1 - (A + 1) * cosW0)) / a0,
+    b2: (A * (A + 1 - (A - 1) * cosW0 - twoSqrtAAlpha)) / a0,
+    a1: (-2 * (A - 1 + (A + 1) * cosW0)) / a0,
+    a2: (A + 1 + (A - 1) * cosW0 - twoSqrtAAlpha) / a0,
+  };
+}
+
+function applyBiquadInPlace(samples: Float32Array, c: BiquadCoeffs): void {
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const x0 = samples[i];
+    const y0 = c.b0 * x0 + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+    x2 = x1;
+    x1 = x0;
+    y2 = y1;
+    y1 = y0;
+    samples[i] = y0;
+  }
+}
+
+/**
+ * Applies studio-grade broadcast vocal mastering (warmth EQ, presence clarity,
+ * de-harshing, soft-knee compression, and -1 dBFS peak limiting) in pure TypeScript DSP.
+ */
+export function applyVocalMastering(
+  samples: Float32Array,
+  sampleRate: number,
+  preset: 'studio' | 'warm' | 'broadcast' | 'raw'
+): Float32Array {
+  if (samples.length === 0 || preset === 'raw') {
+    return new Float32Array(samples);
+  }
+
+  const out = new Float32Array(samples);
+
+  // 1. Clean sub-bass rumble cut
+  applyBiquadInPlace(out, makeHighPass(sampleRate, preset === 'warm' ? 62 : 75));
+
+  // 2. Vocal tonal shaping
+  if (preset === 'studio') {
+    applyBiquadInPlace(out, makeLowShelf(sampleRate, 185, 2.0, 0.9));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 3100, 1.3, 1.8));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 6800, 1.8, -1.4));
+  } else if (preset === 'warm') {
+    applyBiquadInPlace(out, makeLowShelf(sampleRate, 165, 3.6, 0.9));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 2600, 1.2, 1.2));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 6500, 1.7, -2.2));
+  } else if (preset === 'broadcast') {
+    applyBiquadInPlace(out, makeLowShelf(sampleRate, 150, 1.4, 0.9));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 3400, 1.4, 3.0));
+    applyBiquadInPlace(out, makePeakingEq(sampleRate, 7200, 1.9, -1.2));
+  }
+
+  // 3. Smooth soft-knee vocal compressor (envelope follower)
+  const threshold = preset === 'broadcast' ? 0.16 : 0.22;
+  const ratio = preset === 'broadcast' ? 2.8 : 2.1;
+  const attackCoeff = Math.exp(-1 / Math.max(1, sampleRate * 0.01));
+  const releaseCoeff = Math.exp(-1 / Math.max(1, sampleRate * 0.12));
+  let env = 0;
+  let maxAbs = 0.0001;
+
+  for (let i = 0; i < out.length; i++) {
+    const abs = Math.abs(out[i]);
+    const coeff = abs > env ? attackCoeff : releaseCoeff;
+    env = coeff * env + (1 - coeff) * abs;
+    let gain = 1;
+    if (env > threshold) {
+      const over = env / threshold;
+      gain = Math.pow(over, 1 / ratio - 1);
+    }
+    const v = out[i] * gain;
+    out[i] = v;
+    const a = Math.abs(v);
+    if (a > maxAbs) maxAbs = a;
+  }
+
+  // 4. Gentle makeup & -1.0 dBFS peak limiter (0.891)
+  const targetPeak = 0.891;
+  const normGain = Math.min(2.6, targetPeak / maxAbs);
+  for (let i = 0; i < out.length; i++) {
+    const scaled = out[i] * normGain;
+    // Soft clip only extreme peaks above 0.95
+    out[i] = Math.abs(scaled) > 0.95 ? Math.tanh(scaled) * 0.96 : scaled;
+  }
+
+  return out;
+}
+
 export function computeWaveformPeaks(samples: Float32Array, barCount = 64): number[] {
   if (samples.length === 0 || barCount <= 0) {
     return Array.from({ length: Math.max(1, barCount) }, () => 0.08);

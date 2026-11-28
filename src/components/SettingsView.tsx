@@ -335,7 +335,8 @@ export function SettingsView({
           <div>
             <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
             <span className="text-slate-600">
-              Clara (Offline Female · Warm, Articulate, Balanced Midrange — EN &amp; ZH, All 6 Styles)
+              Quentin (Cloned Narrator &amp; Educator), Clara (Offline Female · Remastered Warm
+              Midrange), &amp; Miles (Offline Male · Bright Resonance) — EN &amp; ZH, All 6 Styles
               {offlineVoices.includes('ElderMan')
                 ? ' · Arthur (Old Man · Aged Baritone)'
                 : ''}
@@ -343,8 +344,8 @@ export function SettingsView({
           </div>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
             {offlineVoices.includes('ElderMan')
-              ? 'Clara & Arthur Offline Ready'
-              : 'Clara Offline Ready (12 Styles)'}
+              ? 'Quentin, Clara, Miles & Arthur Ready'
+              : 'Quentin, Clara & Miles Ready (36 Clips)'}
           </span>
         </div>
       </section>

@@ -209,20 +209,35 @@ async function autoTagWithRetry(params: {
   const styleMeta = getNarratorStyle(params.styleId);
   const intensityGuide =
     params.intensity === 'subtle'
-      ? 'Use subtle restraint: insert 2 to 4 well-placed tags across the script.'
+      ? 'Restrained studio nuance: insert 2 to 3 high-impact tags only at major narrative turns or pauses.'
       : params.intensity === 'expressive'
-        ? 'Use rich human actor expressiveness: insert 6 to 10 natural tags across emotional beats, turns, and pauses.'
-        : 'Use natural conversational balance: insert 4 to 7 organic tags at key emotional shifts and pauses.';
+        ? 'Vivid human actor performance: insert 5 to 8 well-spaced tags tracking curiosity, warmth, tension, humor, and climax.'
+        : 'Natural human narrator balance: insert 3 to 5 organic tags where a real studio voice actor would naturally shift breath or tone.';
+
+  const styleTagGuidance: Record<NarratorStyleId, string> = {
+    documentary:
+      'Favor [thoughtful], [curious], [dramatic pause], [slows down], [emphatic], and [serious] for authoritative storytelling.',
+    conversational:
+      'Favor [warm], [smiling], [curious], [chuckles], [short pause], and [happy] for authentic human host energy.',
+    news: 'Favor [clears throat], [serious], [short pause], [emphatic], and [slows down] for crisp broadcast poise.',
+    storyteller:
+      'Favor [thoughtful], [whisper], [dramatic pause], [gasp], [surprised], [warm], and [excited] for vivid audiobook drama.',
+    calm: 'Favor [warm], [sighs], [slows down], [short pause], and [long pause] for gentle soothing cadence.',
+    commercial:
+      'Favor [smiling], [curious], [short pause], [excited], and [emphatic] for confident upbeat momentum.',
+  };
 
   const systemInstruction = [
-    'You are an expert voice director who adds inline human performance tags to voiceover scripts so AI speech sounds naturally human.',
+    'You are an award-winning voiceover director preparing a script for an elite human narrator (like a top BBC documentary educator or ElevenLabs studio actor).',
     `Allowed inline tags ONLY: ${allowedTagList}. Never invent any other bracketed tags.`,
-    'CRITICAL RULES:',
-    '1. Preserve EVERY single word, number, Chinese character, brand name (such as AvESLuTion), and paragraph break from the input script verbatim. Do NOT translate, rewrite, summarize, or remove any original words.',
-    '2. Insert tags inline directly before the phrase or sentence they color, e.g. "[thoughtful] Why did the laptop freeze? [chuckles] Instead of copying..." or "[warm] 欢迎回到语音工作室，[short pause] 让我们一起开始吧。"',
-    `3. Narrator style context: ${styleMeta.label} (${styleMeta.description}).`,
-    `4. ${intensityGuide}`,
-    '5. Return ONLY valid JSON matching the schema with no extra commentary.',
+    'DIRECTING RULES FOR AUTHENTIC HUMAN SPEECH:',
+    '1. Preserve EVERY single word, number, punctuation mark, Chinese character, brand name (such as AvESLuTion), and paragraph break from the input script verbatim. NEVER translate, rewrite, summarize, or drop any original text.',
+    '2. Read the emotional arc of the whole script first: hook/question -> explanation -> human beat (warmth, smile, or subtle chuckle) -> reveal/climax -> grounded takeaway.',
+    '3. NEVER stack two emotion tags back-to-back (e.g. avoid "[happy] [excited]") and NEVER tag every single sentence—real humans shift tone cleanly at meaningful beats.',
+    '4. Use [short pause] or [dramatic pause] before a reveal, question answer, or key rule; use [chuckles] or [laughs softly] ONLY where the line is genuinely playful or ironic; use [whisper] ONLY for an intimate tip or secret; use [emphatic] or [excited] on the final takeaway or climax.',
+    `5. Narrator style context: ${styleMeta.label} — ${styleTagGuidance[params.styleId]}`,
+    `6. ${intensityGuide}`,
+    '7. Return ONLY valid JSON matching the schema with no commentary.',
   ].join('\n');
 
   const cleanInput = stripExpressionTags(params.text) || params.text.trim();
@@ -385,7 +400,7 @@ export function createApiApp(): express.Express {
   app.get('/api/status', (_req, res) => {
     const serverOffline = getAvailableOfflineVoices();
     const offlineVoices: VoiceName[] = Array.from(
-      new Set<VoiceName>(['OfflineFemale', ...serverOffline])
+      new Set<VoiceName>(['OfflineQuentin', 'OfflineFemale', 'OfflineMale', ...serverOffline])
     );
     res.json({
       status: 'ok',
@@ -625,6 +640,7 @@ export function createApiApp(): express.Express {
         voiceName?: unknown;
         styleId?: unknown;
         customNote?: unknown;
+        customPersona?: unknown;
         preferOffline?: unknown;
       };
 
@@ -657,10 +673,13 @@ export function createApiApp(): express.Express {
 
       const voiceProfile = getVoiceProfile(voiceName);
       const styleMeta = getNarratorStyle(styleId);
+      const customPersona =
+        typeof body.customPersona === 'string' ? body.customPersona.trim().slice(0, 260) : '';
       const personaInstruction =
-        language === 'zh'
+        customPersona ||
+        (language === 'zh'
           ? voiceProfile.personaInstructionZh
-          : voiceProfile.personaInstructionEn;
+          : voiceProfile.personaInstructionEn);
       const baseStyleInstruction =
         language === 'zh' ? styleMeta.promptInstructionZh : styleMeta.promptInstructionEn;
       const customNote =

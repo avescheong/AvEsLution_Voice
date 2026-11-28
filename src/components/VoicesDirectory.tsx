@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Pause, Play, Volume2 } from 'lucide-react';
+import { AudioLines, Loader2, Pause, Play, Plus, Trash2, Volume2 } from 'lucide-react';
 import {
   NARRATOR_STYLES,
   SUPPORTED_LANGUAGES,
@@ -16,7 +16,8 @@ import {
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
-import { getOfflineStyleClip } from '../utils/offlineTts';
+import { getOfflineStyleClip, isBundledOfflineVoice } from '../utils/offlineTts';
+import type { ClonedVoiceRecord } from '../utils/voiceCloner';
 
 interface VoicesDirectoryProps {
   selectedLanguage: LanguageCode;
@@ -25,6 +26,11 @@ interface VoicesDirectoryProps {
   hasApiKey: boolean;
   clientApiKey: string;
   offlineVoices: VoiceName[];
+  clonedVoices?: ClonedVoiceRecord[];
+  activeClonedVoiceId?: string | null;
+  onOpenCloner?: () => void;
+  onUseClonedVoiceInStudio?: (cloneId: string) => void;
+  onDeleteClonedVoice?: (cloneId: string) => void;
   onUseVoiceInStudio: (voice: VoiceName, language: LanguageCode, style: NarratorStyleId) => void;
   onUseStyleInStudio: (style: NarratorStyleId) => void;
 }
@@ -36,6 +42,11 @@ export function VoicesDirectory({
   hasApiKey,
   clientApiKey,
   offlineVoices,
+  clonedVoices = [],
+  activeClonedVoiceId = null,
+  onOpenCloner,
+  onUseClonedVoiceInStudio,
+  onDeleteClonedVoice,
   onUseVoiceInStudio,
   onUseStyleInStudio,
 }: VoicesDirectoryProps) {
@@ -43,13 +54,49 @@ export function VoicesDirectory({
   const [auditionStyle, setAuditionStyle] = useState<NarratorStyleId>(selectedStyle);
   const [ageFilter, setAgeFilter] = useState<'all' | VoiceAgeGroup>('all');
   const [loadingVoice, setLoadingVoice] = useState<VoiceName | null>(null);
-  const [playingVoice, setPlayingVoice] = useState<VoiceName | null>(null);
+  const [playingVoice, setPlayingVoice] = useState<string | null>(null);
   const [auditionNotice, setAuditionNotice] = useState<string | null>(null);
   const [auditionError, setAuditionError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cacheRef = useRef<Map<string, string>>(new Map());
   const rosterRef = useRef<HTMLElement | null>(null);
+
+  const handleAuditionClone = async (clone: ClonedVoiceRecord) => {
+    setAuditionError(null);
+    setAuditionNotice(null);
+    if (playingVoice === clone.id) {
+      audioRef.current?.pause();
+      stopBrowserFallback();
+      setPlayingVoice(null);
+      return;
+    }
+    audioRef.current?.pause();
+    stopBrowserFallback();
+
+    let url = cacheRef.current.get(clone.id);
+    if (!url) {
+      const ab = clone.referenceWavBytes.buffer.slice(
+        clone.referenceWavBytes.byteOffset,
+        clone.referenceWavBytes.byteOffset + clone.referenceWavBytes.byteLength
+      ) as ArrayBuffer;
+      url = URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+      cacheRef.current.set(clone.id, url);
+    }
+
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onended = () => setPlayingVoice(null);
+    setPlayingVoice(clone.id);
+    setAuditionNotice(
+      `Auditioning cloned reference stem for ${clone.name} (${clone.dna.registerLabel}, ${clone.dna.fundamentalHz} Hz).`
+    );
+    try {
+      await audio.play();
+    } catch {
+      setPlayingVoice(null);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -80,8 +127,8 @@ export function VoicesDirectory({
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn;
 
-    if (voiceId === 'OfflineFemale') {
-      const clip = getOfflineStyleClip(auditionLanguage, auditionStyle);
+    if (isBundledOfflineVoice(voiceId)) {
+      const clip = getOfflineStyleClip(auditionLanguage, auditionStyle, voiceId);
       const styleMeta =
         NARRATOR_STYLES.find((s) => s.id === auditionStyle) ?? NARRATOR_STYLES[0];
       const audio = new Audio(clip.url);
@@ -89,11 +136,11 @@ export function VoicesDirectory({
       audio.onended = () => setPlayingVoice(null);
       audio.onerror = () => {
         setPlayingVoice(null);
-        setAuditionError('Could not load bundled offline voice clip.');
+        setAuditionError(`Could not load bundled ${voice.name} offline voice clip.`);
       };
       setPlayingVoice(voiceId);
       setAuditionNotice(
-        `Auditioning Clara (Offline Female) · ${auditionLanguage === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline studio voice.`
+        `Auditioning ${voice.name} (${voice.roleLabel}) · ${auditionLanguage === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline studio voice.`
       );
       try {
         await audio.play();
@@ -215,42 +262,145 @@ export function VoicesDirectory({
               English & Chinese Voice Roster
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {VOICE_PROFILES.length} natural English and Mandarin Chinese voices including Clara
-              (Offline Female across all 6 narrator styles) plus adult, elder, teen, and child
-              characters.
+              {VOICE_PROFILES.length} natural English and Mandarin Chinese voices including Quentin
+              (Cloned Narrator &amp; Educator), Clara (Offline Female), &amp; Miles (Offline Male)
+              across all 6 narrator styles, plus adult, elder, teen, and child characters.
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Preview language"
-            className="inline-flex items-center p-1 bg-slate-100 rounded-lg self-start"
-          >
-            {SUPPORTED_LANGUAGES.map((lang) => {
-              const active = auditionLanguage === lang.code;
-              return (
-                <button
-                  key={lang.code}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    stopBrowserFallback();
-                    audioRef.current?.pause();
-                    setPlayingVoice(null);
-                    setAuditionLanguage(lang.code);
-                  }}
-                  className={`min-h-[34px] px-3.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {lang.nativeLabel}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            {onOpenCloner && (
+              <button
+                type="button"
+                onClick={onOpenCloner}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Clone Voice from Audio</span>
+              </button>
+            )}
+            <div
+              role="group"
+              aria-label="Preview language"
+              className="inline-flex items-center p-1 bg-slate-100 rounded-lg"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => {
+                const active = auditionLanguage === lang.code;
+                return (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      stopBrowserFallback();
+                      audioRef.current?.pause();
+                      setPlayingVoice(null);
+                      setAuditionLanguage(lang.code);
+                    }}
+                    className={`min-h-[34px] px-3.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {lang.nativeLabel}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
+
+        {/* User Custom Cloned Voices */}
+        {clonedVoices.length > 0 && (
+          <div className="bg-white border border-blue-200/90 rounded-xl overflow-hidden">
+            <div className="px-5 py-3 bg-blue-50/60 border-b border-blue-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AudioLines className="w-4 h-4 text-blue-700" aria-hidden="true" />
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Your Cloned Voices ({clonedVoices.length})
+                </h3>
+              </div>
+              <span className="text-[11px] text-slate-500">Saved locally in browser</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {clonedVoices.map((clone) => {
+                const isSelected = activeClonedVoiceId === clone.id;
+                const isPlaying = playingVoice === clone.id;
+                return (
+                  <div
+                    key={clone.id}
+                    className="p-4 sm:px-5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">{clone.name}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 text-[11px] font-medium">
+                          Cloned · {clone.dna.fundamentalHz} Hz
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {clone.roleLabel} · {clone.dna.registerLabel}
+                        </span>
+                        {isSelected && (
+                          <span className="text-xs font-medium text-blue-700">
+                            · Active in Studio
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        {clone.dna.timbreSummary} · Reference: {clone.referenceFilename} (
+                        {clone.dna.durationSec.toFixed(1)}s)
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleAuditionClone(clone)}
+                        aria-label={
+                          isPlaying
+                            ? `Stop ${clone.name} reference`
+                            : `Hear ${clone.name} reference`
+                        }
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        {isPlaying ? (
+                          <>
+                            <Pause className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            <span>Stop Reference</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            <span>Hear Reference</span>
+                          </>
+                        )}
+                      </button>
+                      {onUseClonedVoiceInStudio && (
+                        <button
+                          type="button"
+                          onClick={() => onUseClonedVoiceInStudio(clone.id)}
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium whitespace-nowrap"
+                        >
+                          Use in Studio
+                        </button>
+                      )}
+                      {onDeleteClonedVoice && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteClonedVoice(clone.id)}
+                          aria-label={`Delete cloned voice ${clone.name}`}
+                          className="min-h-[38px] w-9 rounded-lg border border-slate-200 text-slate-400 hover:text-red-700 hover:border-red-200 hover:bg-red-50 flex items-center justify-center"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Age Group & Audition Style Filters */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -327,7 +477,7 @@ export function VoicesDirectory({
 
         <div className="bg-white border border-slate-200/90 rounded-xl divide-y divide-slate-100">
           {filteredVoices.map((voice) => {
-            const isSelected = selectedVoice === voice.id;
+            const isSelected = !activeClonedVoiceId && selectedVoice === voice.id;
             const isLoading = loadingVoice === voice.id;
             const isPlaying = playingVoice === voice.id;
 
@@ -362,8 +512,8 @@ export function VoicesDirectory({
                   </p>
                   <p className="text-xs text-slate-400 italic pt-0.5 line-clamp-2">
                     &ldquo;
-                    {voice.id === 'OfflineFemale'
-                      ? getOfflineStyleClip(auditionLanguage, auditionStyle).text
+                    {isBundledOfflineVoice(voice.id)
+                      ? getOfflineStyleClip(auditionLanguage, auditionStyle, voice.id).text
                       : auditionLanguage === 'zh'
                         ? voice.sampleZh
                         : voice.sampleEn}

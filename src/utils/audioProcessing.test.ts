@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyVocalMastering,
   computeWaveformPeaks,
   decodeWav,
   encodeMp3,
   encodeWav,
   generateSeedDemoWav,
+  MASTERING_PRESETS,
   processSpeedAndPitch,
 } from './audioProcessing';
+import {
+  analyzeVoiceReferenceSamples,
+  estimateFundamentalPitchHz,
+} from './voiceCloner';
 
 function createSineWave(freqHz: number, sampleRate: number, durationSec: number): Float32Array {
   const len = Math.round(sampleRate * durationSec);
@@ -99,4 +105,43 @@ test('computeWaveformPeaks and generateSeedDemoWav produce normalized waveform d
   const decoded = decodeWav(seed.wavBytes);
   const peaks = computeWaveformPeaks(decoded.samples, 32);
   assert.equal(peaks.length, 32);
+});
+
+test('applyVocalMastering preserves raw PCM and shapes studio/warm/broadcast cleanly without NaN or clipping', () => {
+  const sr = 24000;
+  const original = createSineWave(220, sr, 0.5);
+
+  const raw = applyVocalMastering(original, sr, 'raw');
+  assert.equal(raw.length, original.length);
+  assert.equal(raw[120], original[120]);
+
+  assert.equal(MASTERING_PRESETS.length, 4);
+  for (const preset of ['studio', 'warm', 'broadcast'] as const) {
+    const mastered = applyVocalMastering(original, sr, preset);
+    assert.equal(mastered.length, original.length);
+    let maxAbs = 0;
+    for (let i = 0; i < mastered.length; i++) {
+      assert.ok(Number.isFinite(mastered[i]), `Expected finite sample for ${preset}`);
+      const a = Math.abs(mastered[i]);
+      if (a > maxAbs) maxAbs = a;
+    }
+    assert.ok(maxAbs > 0.3 && maxAbs <= 0.98, `Expected bounded mastered peak for ${preset}, got ${maxAbs}`);
+  }
+});
+
+test('voiceCloner estimates fundamental pitch (F0 Hz) and classifies male baritone vs female mezzo DNA', () => {
+  const sr = 24000;
+  const maleWave = createSineWave(115, sr, 0.8);
+  const maleHz = estimateFundamentalPitchHz(maleWave, sr);
+  assert.ok(Math.abs(maleHz - 115) <= 6, `Expected ~115Hz male F0, got ${maleHz}`);
+  const maleDna = analyzeVoiceReferenceSamples(maleWave, sr);
+  assert.equal(maleDna.genderEstimate, 'Male');
+  assert.equal(maleDna.registerLabel, 'Deep Baritone');
+
+  const femaleWave = createSineWave(225, sr, 0.8);
+  const femaleHz = estimateFundamentalPitchHz(femaleWave, sr);
+  assert.ok(Math.abs(femaleHz - 225) <= 10, `Expected ~225Hz female F0, got ${femaleHz}`);
+  const femaleDna = analyzeVoiceReferenceSamples(femaleWave, sr);
+  assert.equal(femaleDna.genderEstimate, 'Female');
+  assert.equal(femaleDna.registerLabel, 'Airy Soprano');
 });

@@ -2,9 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatVoiceDisplayName,
+  NARRATOR_STYLES,
   VOICE_PROFILES,
   type AudioProject,
 } from '../types/audio';
+import {
+  findMatchingOfflineStyleClip,
+  getOfflineStyleClip,
+  isBundledOfflineVoice,
+  OFFLINE_FEMALE_CLIPS,
+  OFFLINE_MALE_CLIPS,
+  OFFLINE_QUENTIN_CLIPS,
+} from './offlineTts';
 import {
   analyzeScript,
   buildExportFilename,
@@ -331,5 +340,66 @@ test('Clara offline female voice profile is configured for warm bilingual narrat
   assert.ok(clara.timbre.toLowerCase().includes('warm'));
   assert.equal(formatVoiceDisplayName('OfflineFemale', 'en'), 'Clara (Offline Female)');
   assert.equal(formatVoiceDisplayName('OfflineFemale', 'zh'), 'Clara · 离线女声');
+  assert.equal(OFFLINE_FEMALE_CLIPS.length, 12);
 });
+
+test('Miles offline male voice profile and all 12 EN/ZH narrator style clips are configured', () => {
+  const miles = VOICE_PROFILES.find((v) => v.id === 'OfflineMale');
+  assert.ok(miles, 'Expected OfflineMale voice profile');
+  assert.equal(miles.name, 'Miles');
+  assert.equal(miles.gender, 'Male');
+  assert.equal(miles.isOffline, true);
+  assert.equal(miles.ageGroup, 'offline');
+  assert.ok(miles.timbre.toLowerCase().includes('bright'));
+  assert.ok(miles.timbre.toLowerCase().includes('lively'));
+  assert.ok(miles.timbre.toLowerCase().includes('resonance'));
+  assert.equal(formatVoiceDisplayName('OfflineMale', 'en'), 'Miles (Offline Male)');
+  assert.equal(formatVoiceDisplayName('OfflineMale', 'zh'), 'Miles · 离线男声');
+  assert.equal(isBundledOfflineVoice('OfflineMale'), true);
+  assert.equal(isBundledOfflineVoice('OfflineFemale'), true);
+  assert.equal(isBundledOfflineVoice('Kore'), false);
+
+  assert.equal(OFFLINE_MALE_CLIPS.length, 12);
+  for (const lang of ['en', 'zh'] as const) {
+    for (const style of NARRATOR_STYLES) {
+      const clip = getOfflineStyleClip(lang, style.id, 'OfflineMale');
+      assert.equal(clip.language, lang);
+      assert.equal(clip.styleId, style.id);
+      assert.equal(clip.url, `/offline-voices/miles-${lang}-${style.id}.wav`);
+      const matched = findMatchingOfflineStyleClip(clip.text, lang, style.id, 'OfflineMale');
+      assert.ok(matched, `Expected exact offline match for miles-${lang}-${style.id}`);
+      const taggedMatch = findMatchingOfflineStyleClip(
+        `[excited] ${clip.text}`,
+        lang,
+        style.id,
+        'OfflineMale'
+      );
+      assert.ok(taggedMatch, `Expected tag-stripped offline match for miles-${lang}-${style.id}`);
+    }
+  }
+});
+
+test('Quentin cloned offline voice profile and all 12 EN/ZH clips are configured', () => {
+  const quentin = VOICE_PROFILES.find((v) => v.id === 'OfflineQuentin');
+  assert.ok(quentin, 'Expected OfflineQuentin voice profile');
+  assert.equal(quentin.name, 'Quentin');
+  assert.equal(quentin.gender, 'Male');
+  assert.equal(quentin.isOffline, true);
+  assert.equal(quentin.ageGroup, 'offline');
+  assert.equal(quentin.ttsModel, 'gemini-3.8-flash-tts');
+  assert.equal(isBundledOfflineVoice('OfflineQuentin'), true);
+  assert.equal(OFFLINE_QUENTIN_CLIPS.length, 12);
+
+  for (const lang of ['en', 'zh'] as const) {
+    for (const style of NARRATOR_STYLES) {
+      const clip = getOfflineStyleClip(lang, style.id, 'OfflineQuentin');
+      assert.equal(clip.language, lang);
+      assert.equal(clip.styleId, style.id);
+      assert.equal(clip.url, `/offline-voices/quentin-${lang}-${style.id}.wav`);
+      const matched = findMatchingOfflineStyleClip(clip.text, lang, style.id, 'OfflineQuentin');
+      assert.ok(matched, `Expected exact offline match for quentin-${lang}-${style.id}`);
+    }
+  }
+});
+
 

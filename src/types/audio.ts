@@ -4,7 +4,9 @@ export type ApiPrebuiltVoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zeph
 
 export type VoiceName =
   | ApiPrebuiltVoiceName
+  | 'OfflineQuentin'
   | 'OfflineFemale'
+  | 'OfflineMale'
   | 'ElderMan'
   | 'ElderWoman'
   | 'MaleChild'
@@ -13,6 +15,8 @@ export type VoiceName =
   | 'TeenFemale';
 
 export type VoiceAgeGroup = 'adult' | 'offline' | 'elder' | 'teen' | 'child';
+
+export type MasteringPresetId = 'studio' | 'warm' | 'broadcast' | 'raw';
 
 export type NarratorStyleId =
   | 'documentary'
@@ -155,6 +159,30 @@ export const VOICE_PROFILES: VoiceProfile[] = [
       '欢迎使用 AvESLuTion Voice 语音工作室。每一句话都以自然流畅的语调呈现，清晰温暖，兼具专业播音质感。',
   },
   {
+    id: 'OfflineQuentin',
+    name: 'Quentin',
+    zhName: '昆汀',
+    roleLabel: 'Narrator & Educator',
+    zhRoleLabel: '离线播音导师',
+    gender: 'Male',
+    ageGroup: 'offline',
+    ageLabel: 'Cloned EN/ZH',
+    timbre: 'Rich baritone-tenor, warm chest authority, crisp educator clarity',
+    bestFor: 'Documentaries, explainers, audiobooks & all 6 styles offline (EN & ZH)',
+    pitchSignature: 'Warm Baritone',
+    apiVoiceName: 'Charon',
+    ttsModel: 'gemini-3.8-flash-tts',
+    isOffline: true,
+    personaInstructionEn:
+      'Seasoned documentary narrator and captivating educator (Quentin style) with a warm, resonant baritone-tenor chest voice, crisp unhurried consonants, natural micro-breaths between ideas, and inspiring vocal lift on key takeaways—never flat or robotic',
+    personaInstructionZh:
+      '沉稳富有磁性的双语播音导师（昆汀风格），温暖饱满的男中音胸腔共鸣，吐字清晰克制、停顿富有呼吸感，在故事转折与高潮处自然提升张力与感染力',
+    sampleEn:
+      'Every second, billions of lines of code face a single question. What happens next? Without decision-making, a computer is just a fast calculator following one rigid track from top to bottom.',
+    sampleZh:
+      '2026年7月，在阳光洒落的槟城教室里，17位三阶班学生拿起了画笔与电脑。',
+  },
+  {
     id: 'OfflineFemale',
     name: 'Clara',
     zhName: '克莱拉',
@@ -163,16 +191,44 @@ export const VOICE_PROFILES: VoiceProfile[] = [
     gender: 'Female',
     ageGroup: 'offline',
     ageLabel: 'Offline EN/ZH',
-    timbre: 'Warm, articulate, balanced midrange',
+    timbre: 'Warm, articulate, silky balanced midrange',
     bestFor: 'All 6 narrator styles offline (EN & ZH)',
     pitchSignature: 'Mezzo',
     apiVoiceName: 'Kore',
-    ttsModel: 'gemini-3.8-flash-lite-tts',
+    ttsModel: 'gemini-3.8-flash-tts',
     isOffline: true,
+    personaInstructionEn:
+      'Intimate, deeply human female narrator with silky warm midrange resonance, relaxed close-microphone studio presence, soft natural breaths between sentences, subtle conversational melody, and authentic emotional warmth—never stiff or synthetic',
+    personaInstructionZh:
+      '温暖真实、贴近话筒的女性播音员，中频圆润柔和、富有自然呼吸感与微妙语调起伏，像真人在耳边亲切讲述，毫无机械朗读感',
     sampleEn:
       'Welcome back to AvESLuTion Voice. Grab a coffee, settle in, and let us turn your ideas into natural speech.',
     sampleZh:
       '欢迎回到 AvESLuTion Voice，放轻松，让我们一起把你的文字变成温暖自然的语音作品。',
+  },
+  {
+    id: 'OfflineMale',
+    name: 'Miles',
+    zhName: '迈尔斯',
+    roleLabel: 'Offline Male',
+    zhRoleLabel: '离线男声',
+    gender: 'Male',
+    ageGroup: 'offline',
+    ageLabel: 'Offline EN/ZH',
+    timbre: 'Bright, lively, clear resonance',
+    bestFor: 'All 6 narrator styles offline (EN & ZH)',
+    pitchSignature: 'Tenor',
+    apiVoiceName: 'Puck',
+    ttsModel: 'gemini-3.8-flash-tts',
+    isOffline: true,
+    personaInstructionEn:
+      'Bright, lively, naturally charismatic male host with crisp resonant articulation, effortless conversational bounce, genuine micro-pauses, and upbeat human warmth',
+    personaInstructionZh:
+      '明亮轻快、富有共鸣感的活力男声，吐字清脆自然，带有真实播客主持的松弛感与感染力',
+    sampleEn:
+      'Hey there, welcome to AvESLuTion Voice! Drop your script right in, tweak the pacing, and let us bring your ideas to life.',
+    sampleZh:
+      '嗨，欢迎来到 AvESLuTion Voice！把你的灵感写下来，挑一个喜欢的风格，咱们马上让文字开口说话。',
   },
   {
     id: 'Puck',

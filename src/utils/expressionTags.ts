@@ -1,6 +1,7 @@
 import type { LanguageCode, NarratorStyleId } from '../types/audio';
 
 export type ExpressionTagKind = 'emotion' | 'burst' | 'pause';
+export type ExpressionTagCategory = 'tone' | 'reaction' | 'pacing';
 export type AutoTagIntensity = 'subtle' | 'natural' | 'expressive';
 
 export interface ExpressionTagDef {
@@ -8,113 +9,197 @@ export interface ExpressionTagDef {
   label: string;
   zhLabel: string;
   kind: ExpressionTagKind;
+  category: ExpressionTagCategory;
+  hint: string;
   styleCueEn?: string;
   styleCueZh?: string;
-  vocalBurstToken?: '<laugh>' | '<gasp>' | '<breath>';
   pauseMs?: number;
   rateMultiplier?: number;
   pitchDelta?: number;
   volumeMultiplier?: number;
 }
 
+export const EXPRESSION_TAG_CATEGORIES: Array<{
+  id: ExpressionTagCategory;
+  label: string;
+  zhLabel: string;
+}> = [
+  { id: 'tone', label: 'Tone & Emotion', zhLabel: '情绪语气' },
+  { id: 'reaction', label: 'Human Reactions', zhLabel: '自然反应' },
+  { id: 'pacing', label: 'Pacing & Pauses', zhLabel: '节奏停顿' },
+];
+
 export const EXPRESSION_TAGS: ExpressionTagDef[] = [
+  // Tone & Emotion (8)
   {
     id: 'thoughtful',
     label: 'thoughtful',
     zhLabel: '若有所思',
     kind: 'emotion',
-    styleCueEn: 'thoughtful, reflective, gently measured curiosity',
-    styleCueZh: '若有所思、温和沉吟、略微放慢的语气',
-    rateMultiplier: 0.92,
-    pitchDelta: -0.04,
-  },
-  {
-    id: 'chuckles',
-    label: 'chuckles',
-    zhLabel: '轻笑',
-    kind: 'burst',
-    vocalBurstToken: '<laugh>',
-    styleCueEn: 'warm, light amused chuckle before speaking',
-    styleCueZh: '带着温和笑意的轻笑，自然亲切',
-    rateMultiplier: 1.02,
-    pitchDelta: 0.06,
-  },
-  {
-    id: 'short pause',
-    label: 'short pause',
-    zhLabel: '短停顿',
-    kind: 'pause',
-    pauseMs: 420,
-  },
-  {
-    id: 'surprised',
-    label: 'surprised',
-    zhLabel: '惊讶',
-    kind: 'emotion',
-    styleCueEn: 'genuinely surprised, lively upward inflection, expressive amazement',
-    styleCueZh: '惊讶意外、语调上扬、充满惊奇感的表达',
-    rateMultiplier: 1.06,
-    pitchDelta: 0.14,
-  },
-  {
-    id: 'whisper',
-    label: 'whisper',
-    zhLabel: '轻声耳语',
-    kind: 'emotion',
-    styleCueEn: 'soft, hushed, intimate close-microphone whisper',
-    styleCueZh: '轻声耳语、贴近话筒的悄悄话语气，轻柔克制',
-    rateMultiplier: 0.88,
-    pitchDelta: -0.06,
-    volumeMultiplier: 0.55,
-  },
-  {
-    id: 'happy',
-    label: 'happy',
-    zhLabel: '开心',
-    kind: 'emotion',
-    styleCueEn: 'bright, smiling, genuinely cheerful warmth',
-    styleCueZh: '开心愉悦、带着微笑的明朗语气',
-    rateMultiplier: 1.04,
-    pitchDelta: 0.09,
-  },
-  {
-    id: 'excited',
-    label: 'excited',
-    zhLabel: '兴奋',
-    kind: 'emotion',
-    styleCueEn: 'energetic, enthusiastic, animated bright delivery',
-    styleCueZh: '兴奋热烈、充满活力与感染力的语气',
-    rateMultiplier: 1.1,
-    pitchDelta: 0.14,
+    category: 'tone',
+    hint: 'Reflective, unhurried curiosity before a key idea',
+    styleCueEn:
+      'lean in with a thoughtful, gently reflective curiosity—slightly unhurried, like thinking out loud with a friend',
+    styleCueZh: '若有所思、温和沉吟，像一边思考一边娓娓道来，语速略微放缓',
+    rateMultiplier: 0.93,
+    pitchDelta: -0.03,
   },
   {
     id: 'warm',
     label: 'warm',
     zhLabel: '温暖',
     kind: 'emotion',
-    styleCueEn: 'warm, reassuring, empathetic and heartfelt tone',
-    styleCueZh: '温暖体贴、柔和真诚的关怀语气',
+    category: 'tone',
+    hint: 'Empathetic, inviting, close-mic warmth',
+    styleCueEn:
+      'speak with sincere, reassuring warmth and relaxed intimacy, letting the voice feel welcoming and human',
+    styleCueZh: '声音温暖真诚、柔和贴近话筒，带着自然亲切的关怀感',
     rateMultiplier: 0.96,
     pitchDelta: 0.02,
   },
   {
+    id: 'curious',
+    label: 'curious',
+    zhLabel: '好奇探索',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Engaging upward lift for questions and hooks',
+    styleCueEn:
+      'inflect with lively genuine curiosity and natural upward phrasing as if inviting the listener into a discovery',
+    styleCueZh: '带着真诚的好奇与探索感，尾音自然微微上扬，引人入胜',
+    rateMultiplier: 1.01,
+    pitchDelta: 0.07,
+  },
+  {
+    id: 'happy',
+    label: 'happy',
+    zhLabel: '开心',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Upbeat, bright, light-hearted joy',
+    styleCueEn:
+      'deliver with a genuine, light-hearted brightness and natural buoyant melody, without sounding forced',
+    styleCueZh: '轻快明朗、发自内心的愉悦语调，自然生动不刻意',
+    rateMultiplier: 1.04,
+    pitchDelta: 0.08,
+  },
+  {
+    id: 'excited',
+    label: 'excited',
+    zhLabel: '兴奋高涨',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'High-energy momentum for breakthroughs and climaxes',
+    styleCueEn:
+      'build genuine forward energy and animated vocal resonance, emphasizing key words with infectious enthusiasm',
+    styleCueZh: '情绪饱满、节奏明快有力，在关键词处自然抬升声量与感染力',
+    rateMultiplier: 1.08,
+    pitchDelta: 0.12,
+  },
+  {
+    id: 'emphatic',
+    label: 'emphatic',
+    zhLabel: '强调有力',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Crisp, resonant weight for takeaways and rules',
+    styleCueEn:
+      'deliver with grounded chest resonance, deliberate stress on the core idea, and confident educator clarity',
+    styleCueZh: '吐字坚定清晰、胸腔共鸣扎实，在核心结论处加重停顿与强调',
+    rateMultiplier: 0.95,
+    pitchDelta: -0.05,
+  },
+  {
     id: 'serious',
     label: 'serious',
-    zhLabel: '认真',
+    zhLabel: '严肃沉稳',
     kind: 'emotion',
-    styleCueEn: 'focused, grounded, earnest and deliberate authority',
-    styleCueZh: '认真严肃、沉稳笃定、吐字清晰有力',
-    rateMultiplier: 0.93,
-    pitchDelta: -0.08,
+    category: 'tone',
+    hint: 'Focused, composed authority for warnings or stakes',
+    styleCueEn:
+      'lower the vocal center slightly into a calm, grounded, serious tone with crisp poised articulation',
+    styleCueZh: '声线略微下沉，保持冷静克制、专注严肃的叙事分量',
+    rateMultiplier: 0.92,
+    pitchDelta: -0.07,
+  },
+  {
+    id: 'whisper',
+    label: 'whisper',
+    zhLabel: '轻声耳语',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Hushed, close-mic secret or intimate aside',
+    styleCueEn:
+      'drop into a soft, breathy, intimate close-microphone whisper as if sharing a quiet secret',
+    styleCueZh: '压低声量、贴近话筒轻声耳语，像悄悄分享一个秘密般柔和克制',
+    rateMultiplier: 0.89,
+    pitchDelta: -0.05,
+    volumeMultiplier: 0.56,
+  },
+
+  // Human Reactions (6)
+  {
+    id: 'chuckles',
+    label: 'chuckles',
+    zhLabel: '轻笑',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Brief amused chuckle woven naturally into speech',
+    styleCueEn:
+      'begin with a brief, natural, warm amused chuckle and continue speaking with a light smile in the voice',
+    styleCueZh: '句首带出一声自然轻微的笑声，随后含笑轻松说出下文',
+    rateMultiplier: 1.02,
+    pitchDelta: 0.06,
+  },
+  {
+    id: 'laughs softly',
+    label: 'laughs softly',
+    zhLabel: '柔和笑声',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Gentle warm laugh for humorous turns',
+    styleCueEn:
+      'let out a relaxed, gentle breathy laugh before delivering the line warmly and conversationally',
+    styleCueZh: '轻柔放松地笑一声，用轻松亲切的聊天口吻继续讲述',
+    rateMultiplier: 1.03,
+    pitchDelta: 0.08,
+  },
+  {
+    id: 'smiling',
+    label: 'smiling',
+    zhLabel: '微笑语调',
+    kind: 'emotion',
+    category: 'reaction',
+    hint: 'Audible warmth of speaking through a subtle smile',
+    styleCueEn:
+      'speak audibly through a subtle, relaxed smile—warm, approachable, and effortlessly engaging',
+    styleCueZh: '带着自然微笑的口吻说话，尾音柔和亲切、充满亲和力',
+    rateMultiplier: 1.0,
+    pitchDelta: 0.05,
+  },
+  {
+    id: 'surprised',
+    label: 'surprised',
+    zhLabel: '惊讶',
+    kind: 'emotion',
+    category: 'reaction',
+    hint: 'Sudden realization or unexpected twist',
+    styleCueEn:
+      'react with spontaneous, authentic surprise—crisp onset and bright upward inflection on the unexpected detail',
+    styleCueZh: '真情流露的意外与惊讶，起音利落、在反转处语调自然扬起',
+    rateMultiplier: 1.05,
+    pitchDelta: 0.12,
   },
   {
     id: 'sighs',
     label: 'sighs',
     zhLabel: '轻叹',
     kind: 'burst',
-    vocalBurstToken: '<breath>',
-    styleCueEn: 'gentle reflective sigh and soft exhale',
-    styleCueZh: '轻柔自然的叹气与舒缓呼气',
+    category: 'reaction',
+    hint: 'Soft reflective exhale before a poignant line',
+    styleCueEn:
+      'take a quiet, soft reflective sigh and gentle exhale, then speak softly with human vulnerability',
+    styleCueZh: '轻轻叹一口舒缓的气，随后用柔和坦诚的语气缓缓说出',
     rateMultiplier: 0.9,
     pitchDelta: -0.05,
   },
@@ -123,18 +208,68 @@ export const EXPRESSION_TAGS: ExpressionTagDef[] = [
     label: 'gasp',
     zhLabel: '惊呼',
     kind: 'burst',
-    vocalBurstToken: '<gasp>',
-    styleCueEn: 'quick startled gasp of realization',
-    styleCueZh: '突然意识到的轻声惊呼吸气',
+    category: 'reaction',
+    hint: 'Quick sharp intake of breath at a sudden turn',
+    styleCueEn:
+      'take a quick, subtle startled breath in as the twist hits, then speak with heightened immediacy',
+    styleCueZh: '在转折瞬间短促轻吸一口气，紧接着用紧迫生动的语气衔接下文',
     rateMultiplier: 1.06,
-    pitchDelta: 0.12,
+    pitchDelta: 0.11,
+  },
+  {
+    id: 'clears throat',
+    label: 'clears throat',
+    zhLabel: '轻咳润嗓',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Subtle human throat clear before a formal statement',
+    styleCueEn:
+      'give a very subtle, natural gentle throat clear before speaking with poised, clear composure',
+    styleCueZh: '极轻自然地润嗓停顿一下，随后用清晰沉稳的口吻正式开口',
+    rateMultiplier: 0.97,
+    pitchDelta: -0.02,
+  },
+
+  // Pacing & Pauses (4)
+  {
+    id: 'short pause',
+    label: 'short pause',
+    zhLabel: '短停顿',
+    kind: 'pause',
+    category: 'pacing',
+    hint: 'Natural half-second breath beat',
+    pauseMs: 420,
+  },
+  {
+    id: 'dramatic pause',
+    label: 'dramatic pause',
+    zhLabel: '悬念停顿',
+    kind: 'pause',
+    category: 'pacing',
+    hint: 'Intentional beat before a reveal or punchline',
+    pauseMs: 680,
   },
   {
     id: 'long pause',
     label: 'long pause',
     zhLabel: '长停顿',
     kind: 'pause',
-    pauseMs: 850,
+    category: 'pacing',
+    hint: 'Full reflective pause between scenes or thoughts',
+    pauseMs: 920,
+  },
+  {
+    id: 'slows down',
+    label: 'slows down',
+    zhLabel: '放慢语速',
+    kind: 'emotion',
+    category: 'pacing',
+    hint: 'Unhurried cadence so complex points land clearly',
+    styleCueEn:
+      'intentionally slow the cadence and give each word extra breathing room so the idea lands with unmistakable clarity',
+    styleCueZh: '有意识地放慢语速，字字清晰从容，让听众充分消化这一关键观点',
+    rateMultiplier: 0.85,
+    pitchDelta: -0.03,
   },
 ];
 
@@ -148,6 +283,8 @@ export interface ScriptToken {
   type: 'text' | 'tag';
   value: string;
   tagId?: string;
+  category?: ExpressionTagCategory;
+  tagOrdinal?: number;
 }
 
 export interface TaggedSpeechPart {
@@ -172,6 +309,7 @@ export function lookupExpressionTag(rawName: string): ExpressionTagDef | undefin
 export function tokenizeScriptWithTags(text: string): ScriptToken[] {
   const tokens: ScriptToken[] = [];
   let lastIndex = 0;
+  let ordinal = 0;
   TAG_REGEX.lastIndex = 0;
 
   let match: RegExpExecArray | null;
@@ -189,6 +327,8 @@ export function tokenizeScriptWithTags(text: string): ScriptToken[] {
       type: 'tag',
       value: match[0],
       tagId: def.id,
+      category: def.category,
+      tagOrdinal: ordinal++,
     });
     lastIndex = match.index + match[0].length;
   }
@@ -223,8 +363,24 @@ export function stripExpressionTags(text: string): string {
 }
 
 /**
- * Converts a script containing inline [tag] markers into multi-part Gemini 3.8 TTS parts
- * with per-segment style instructions and native vocal bursts (<laugh>, <gasp>, <breath>).
+ * Removes a single tag by its 0-based tagOrdinal without disturbing surrounding text or other tags.
+ */
+export function removeExpressionTagAtIndex(text: string, targetOrdinal: number): string {
+  const tokens = tokenizeScriptWithTags(text);
+  const kept = tokens
+    .filter((tok) => !(tok.type === 'tag' && tok.tagOrdinal === targetOrdinal))
+    .map((tok) => tok.value)
+    .join('');
+  return kept
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([,.;!?。！？，；])/g, '$1')
+    .trimStart();
+}
+
+/**
+ * Converts a script containing inline [tag] markers into cohesive, human-directed
+ * Gemini 3.8 Flash TTS parts — using natural voice-director acting cues and clean
+ * punctuation pauses instead of robotic resets or raw XML tags.
  */
 export function buildTaggedSpeechParts(params: {
   text: string;
@@ -235,21 +391,37 @@ export function buildTaggedSpeechParts(params: {
   const parts: TaggedSpeechPart[] = [];
 
   let activeCue: string | null = null;
-  let pendingPrefix = '';
+  let pendingPauseHint = '';
+  let pendingPausePrefix = '';
+
+  const continuityNote =
+    params.language === 'zh'
+      ? '保持同一位真人讲述者的音色连贯与自然呼吸节奏，像一气呵成的真人录音'
+      : 'Maintain one continuous, natural human speaker voice with seamless breath and smooth sentence flow';
 
   const flushText = (rawChunk: string) => {
     const cleaned = rawChunk.replace(/\s+/g, ' ').trim();
-    const combined = `${pendingPrefix}${cleaned}`.trim();
-    pendingPrefix = '';
-    if (!combined) return;
+    if (!cleaned) return;
 
-    const styleInstruction = activeCue
-      ? `${params.baseStyleInstruction}. Delivery cue: ${activeCue}`
-      : params.baseStyleInstruction;
+    const spokenText = pendingPausePrefix ? `${pendingPausePrefix}${cleaned}` : cleaned;
+    pendingPausePrefix = '';
+
+    const cuePieces = [params.baseStyleInstruction, continuityNote];
+    if (pendingPauseHint) {
+      cuePieces.push(pendingPauseHint);
+      pendingPauseHint = '';
+    }
+    if (activeCue) {
+      cuePieces.push(
+        params.language === 'zh'
+          ? `本句表演提示：${activeCue}`
+          : `Acting direction for this beat: ${activeCue}`
+      );
+    }
 
     parts.push({
-      text: combined,
-      styleInstruction,
+      text: spokenText,
+      styleInstruction: cuePieces.join('. '),
     });
   };
 
@@ -259,13 +431,25 @@ export function buildTaggedSpeechParts(params: {
       if (!def) continue;
 
       if (def.kind === 'pause') {
-        pendingPrefix += def.id === 'long pause' ? '... ... ' : '... ';
-      } else if (def.kind === 'burst') {
-        if (def.vocalBurstToken) {
-          pendingPrefix += `${def.vocalBurstToken} `;
+        if (def.id === 'long pause') {
+          pendingPausePrefix = params.language === 'zh' ? '…… ' : '... ';
+          pendingPauseHint =
+            params.language === 'zh'
+              ? '开口前先留出约一秒钟沉静的呼吸停顿'
+              : 'Leave a calm, deliberate one-second reflective pause before starting this phrase';
+        } else if (def.id === 'dramatic pause') {
+          pendingPausePrefix = params.language === 'zh' ? '…… ' : '... ';
+          pendingPauseHint =
+            params.language === 'zh'
+              ? '开口前留出富有悬念感的半秒停顿，再清晰切入重点'
+              : 'Take a poised dramatic beat of silence before revealing the next line';
+        } else {
+          pendingPausePrefix = params.language === 'zh' ? '… ' : '... ';
+          pendingPauseHint =
+            params.language === 'zh'
+              ? '开口前轻轻换气短停顿片刻'
+              : 'Take a brief, natural breath pause before speaking';
         }
-        const cue = params.language === 'zh' ? def.styleCueZh : def.styleCueEn;
-        if (cue) activeCue = cue;
       } else {
         const cue = params.language === 'zh' ? def.styleCueZh : def.styleCueEn;
         if (cue) activeCue = cue;
@@ -275,17 +459,12 @@ export function buildTaggedSpeechParts(params: {
     }
   }
 
-  // If script ended with a burst token (e.g. trailing [chuckles]), attach it to last part
-  if (pendingPrefix.trim() && parts.length > 0) {
-    parts[parts.length - 1].text = `${parts[parts.length - 1].text} ${pendingPrefix.trim()}`.trim();
-  }
-
   if (parts.length === 0) {
     const fallback = stripExpressionTags(params.text) || params.text.trim();
     if (fallback) {
       parts.push({
         text: fallback,
-        styleInstruction: params.baseStyleInstruction,
+        styleInstruction: `${params.baseStyleInstruction}. ${continuityNote}`,
       });
     }
   }
@@ -297,12 +476,12 @@ const STYLE_OFFLINE_PROSODY: Record<
   NarratorStyleId,
   { rate: number; pitch: number; volume: number }
 > = {
-  documentary: { rate: 0.94, pitch: 0.98, volume: 1.0 },
-  conversational: { rate: 1.02, pitch: 1.04, volume: 1.0 },
-  news: { rate: 1.07, pitch: 1.0, volume: 1.0 },
-  storyteller: { rate: 0.96, pitch: 1.05, volume: 1.0 },
-  calm: { rate: 0.84, pitch: 0.94, volume: 0.92 },
-  commercial: { rate: 1.1, pitch: 1.1, volume: 1.0 },
+  documentary: { rate: 0.94, pitch: 0.97, volume: 1.0 },
+  conversational: { rate: 1.01, pitch: 1.03, volume: 1.0 },
+  news: { rate: 1.06, pitch: 1.0, volume: 1.0 },
+  storyteller: { rate: 0.96, pitch: 1.04, volume: 1.0 },
+  calm: { rate: 0.85, pitch: 0.94, volume: 0.92 },
+  commercial: { rate: 1.09, pitch: 1.08, volume: 1.0 },
 };
 
 /**
@@ -327,11 +506,11 @@ export function buildOfflineProsodySegments(params: {
       const def = lookupExpressionTag(token.tagId);
       if (!def) continue;
       if (def.kind === 'pause') {
-        pendingPauseMs += def.pauseMs ?? 400;
+        pendingPauseMs += def.pauseMs ?? 420;
       } else {
         activeDef = def;
         if (def.kind === 'burst') {
-          pendingPauseMs += 140;
+          pendingPauseMs += 150;
         }
       }
       continue;

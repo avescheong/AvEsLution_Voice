@@ -1,37 +1,61 @@
 # AvESLuTion Voice — Text to Audio Studio
 
-**AvESLuTion Voice** is a bilingual (**English & Mandarin Chinese**) text-to-audio, multi-voice dialogue, and audio mastering studio powered by Gemini neural speech synthesis, client-side DSP (speed/pitch processing, loudness normalization, MP3/WAV/SRT export), and local IndexedDB project storage.
+**AvESLuTion Voice** is a bilingual (**English & Mandarin Chinese**) text-to-audio, voice cloning, multi-voice dialogue, and broadcast audio mastering studio. It combines **14 built-in voices** (including 3 bundled offline studio voices), an **Instant Voice Cloner Lab**, **Human Performance Auto-Tags**, real-time **Broadcast Vocal Mastering DSP**, and local IndexedDB project persistence.
 
 ---
 
 ## Key Features
 
-### 1. Single Narrator Studio
-- **11 EN & ZH Voices**: Adult (`Kore`, `Puck`, `Charon`, `Fenrir`, `Zephyr`), Senior (`Arthur`, `Eleanor`), Teen (`Lucas`, `Chloe`), and Child (`Leo`, `Mia`) character personas.
+### 1. Single Narrator Studio & 14 Built-In EN/ZH Voices
+- **14 Built-In Voices (+ Unlimited Custom Cloned Voices)**:
+  - **3 Bundled Bilingual Offline Studio Voices** (36 pre-mastered `-16 LUFS` 24 kHz mono WAV assets covering EN & ZH across all 6 narrator styles):
+    - **Quentin (`OfflineQuentin`)** — Cloned Narrator & Educator · Warm Baritone (cloned from EN/ZH reference recordings with clean F5-TTS stems in `offline_voices/quentin/`).
+    - **Clara (`OfflineFemale`)** — Remastered Offline Female · Warm, Articulate, Silky Midrange.
+    - **Miles (`OfflineMale`)** — Offline Male · Bright, Lively, Clear Resonance.
+  - **5 Adult Voices**: `Kore`, `Puck`, `Charon`, `Fenrir`, `Zephyr`.
+  - **2 Senior Voices**: `Arthur` (Old Man · Aged Baritone, with optional local F5-TTS offline worker), `Eleanor` (Old Woman).
+  - **2 Teen Voices**: `Lucas` (Teenager Male), `Chloe` (Teenager Female).
+  - **2 Child Voices**: `Leo` (Male Child), `Mia` (Female Child).
+- **Smart Hybrid Routing for Offline Voices**: Bundled style scripts for **Quentin**, **Clara**, and **Miles** render **100% offline** with zero API calls and full MP3/WAV export. Custom scripts automatically route to neural Gemini synthesis with each voice's full human persona when a Gemini API key is configured, and gracefully fall back to browser speech synthesis when offline.
 - **6 Narrator Styles**: `Documentary`, `Conversational`, `News Anchor`, `Storyteller`, `Calm & Meditative`, and `Commercial`, plus optional custom delivery direction notes.
-- **EN ↔ ZH Translation & Language Detection**: One-click script/title translation with Undo history, optional auto-translate on language toggle, and mismatch detection when Chinese/English text is pasted into the opposite mode.
+- **Word Count & Speech Length Estimator**: Live word/character counter, sentence count, character progress bar, and real-time duration estimate (`wpm` / `chars/min`) that automatically ignores inline performance tags.
+- **EN ↔ ZH Translation & Language Detection**: One-click script and title translation with Undo history, optional auto-translate on language toggle, and automatic language mismatch detection when Chinese/English text is pasted into the opposite mode.
 - **Smart Script Import**: Import `.txt` or `.md` files (or paste long scripts >3,500 chars) without truncation—scripts automatically split cleanly at paragraph/sentence boundaries into a multi-part chapter bar.
-- **Instant Local Auditions**: Preview voices via Web Speech browser TTS immediately when no Gemini API key is configured, or neural Gemini TTS once a key is added.
 
-### 2. Multi-Voice Dialogue & Master Episode Stitcher
+### 2. Human Performance Auto-Tags & Performance Beat Strip
+- **19 Expressive Inline Tags in 3 Color-Coded Categories**:
+  - *Tone & Emotion* (8): `[thoughtful]`, `[warm]`, `[happy]`, `[excited]`, `[surprised]`, `[serious]`, `[whisper]`, `[dramatic]`
+  - *Human Reactions* (7): `[chuckles]`, `[laughs]`, `[sighs]`, `[gasp]`, `[clears throat]`, `[exhales]`, `[inhales]`
+  - *Pacing & Pauses* (4): `[short pause]`, `[long pause]`, `[dramatic pause]`, `[beat]`
+- **AI Narrative-Arc Auto-Tagging (`/api/autotag`)**: Automatically inserts expressive director beats at `Subtle`, `Natural`, or `Expressive` intensity with 1-click Undo and synchronized inline script highlighting.
+- **Interactive Performance Beat Strip**: Inspect all active tags below the script editor and remove individual beats with one click. Tags are translated into cohesive vocal direction and natural pacing cues during synthesis—and stripped automatically from SRT captions and word counts.
+
+### 3. Instant Voice Cloner Lab
+- **Clone Custom Voices in the Browser**: Open via **+ Clone Voice** in Studio or **+ Clone Voice from Audio** in Voices.
+- **Flexible Audio Sources**: Upload `.mp3`, `.wav`, `.m4a`, `.ogg`, or `.webm` recordings, capture live from your microphone, or 1-click load the built-in **Quentin Reference (EN / 中文)** stems.
+- **Client-Side Acoustic Voice DNA Analysis**: Extracts real acoustic metrics directly in-browser—fundamental pitch (`F0` in Hz via autocorrelation with first-peak octave-error protection), spectral warmth/clarity balance, vocal register classification, and optimal mastering/engine matching.
+- **Reusable Local Library**: Cloned voices are saved in IndexedDB with their reference audio stem for instant auditioning and 1-click activation in the Studio voice selector.
+
+### 4. Multi-Voice Dialogue & Master Episode Stitcher
 - **Multi-Voice Dialogue Composer**: Write or paste `[VoiceName]: Line` dialogue scripts (supports English and Chinese speaker names), pick per-turn voices, narrator styles, and pause gaps (`0s`–`1.5s`), or start from built-in EN/ZH dialogue presets, then synthesize and stitch the entire conversation into one master track.
 - **Stitch Library Clips (100% Offline)**: Sequence, reorder, and merge saved voiceovers, microphone recordings, or uploaded audio clips directly in your browser with customizable silence gaps, multi-rate resampling (`24 kHz`), `10 ms` cosine edge cross-fades, and `-1.0 dBFS` peak loudness normalization.
 
-### 3. Interactive Waveform Deck & Exports
+### 5. Interactive Waveform Deck, Broadcast Mastering DSP & Exports
+- **Real-Time Broadcast Vocal Mastering DSP**: Choose between 4 client-side mastering presets—**Natural Studio**, **Podcast Warmth**, **Broadcast Crisp**, and **Raw Unprocessed**—powered by pure TypeScript biquad EQ (sub-bass high-pass, chest warmth shelf, vocal presence boost, sibilance de-harshing), soft-knee vocal compression, and `-1.0 dBFS` peak limiting. Applied live to playback and baked into exported MP3/WAV files.
 - **Precision Scrubbing & Transport**: Click or drag across the waveform with a live hover timestamp indicator, `Space`/`Enter` play/pause, `ArrowLeft`/`ArrowRight` ±5% seeking, and `Home`/`End` navigation.
-- **Non-Destructive Speed & Pitch DSP**: Debounced client-side WSOLA time-stretching (`0.50x–2.00x`) and pitch shifting (`-6 st` to `+6 st`) that preserve your playhead position and playback state while adjusting.
+- **Non-Destructive Speed & Pitch DSP**: Debounced client-side WSOLA time-stretching (`0.50x–2.00x`) and pitch shifting (`-6 st` to `+6 st`) that preserve playhead position and playback state while adjusting.
 - **Synchronized Teleprompter & A/B Compare**: Click any sentence or speaker cue (`[Charon]`, `[Kore]`, etc.) to jump straight to that moment, or compare two takes side-by-side.
-- **MP3, WAV & SRT Subtitles**: Export `128k` / `192k` / `256k` CBR MP3, 16-bit mono WAV, or time-aligned `.srt` subtitle files (automatically including `[Speaker]` tags for stitched multi-voice episodes).
+- **MP3, WAV & SRT Subtitles**: Export `128k` / `192k` / `256k` CBR MP3, 16-bit mono WAV, or time-aligned `.srt` subtitle files (with automatic `[Speaker]` tags for stitched multi-voice episodes and clean tag-free dialogue captions).
 
-### 4. Voice Recorder & Audio Upload
+### 6. Voice Recorder & Audio Upload
 - **Live Mic Recording**: Capture microphone takes with a real-time 16-bar VU input meter.
 - **Upload Existing Audio**: Import `.wav`, `.mp3`, `.m4a`, `.webm`, or `.ogg` files into the studio.
 - **Pre-Save Review Stage**: Listen to the waveform, trim/discard & re-record, or save directly to your Projects library.
 
-### 5. Voices Directory, Projects Library & Workspace Branding
-- **Voices Directory**: Safely audition all 11 voices across English/Chinese and any of the 6 narrator styles without modifying your active Studio script.
+### 7. Voices Directory, Projects Library & Workspace Branding
+- **Voices Directory**: Filter and audition all 14 built-in voices plus your custom cloned voices across English/Chinese and all 6 narrator styles without modifying your active Studio script.
 - **Projects Dashboard**: Search, filter (source, language, starred), sort, play inline with live elapsed waveform progress, rename (`Pencil` or click title, `Escape` to cancel), duplicate, and quick-export MP3/WAV/SRT.
-- **Workspace Settings & Branding**: Configure & verify your Gemini API key in-app, switch across 6 accent color palettes (`Cobalt`, `Indigo`, `Emerald`, `Amber`, `Rose`, `Slate`) and 4 typography pairings, sync a dynamic SVG favicon, and export custom-colored SVG/PNG brand logos.
+- **Workspace Settings & Brand Kit**: Configure & verify your Gemini API key in-app, personalize workspace branding across 6 accent color palettes (`Cobalt`, `Indigo`, `Emerald`, `Amber`, `Rose`, `Slate`) and 4 font pairings, sync a dynamic SVG favicon, and download custom-colored SVG/PNG **AvESLuTion Voice** logos.
 
 ---
 
@@ -72,15 +96,15 @@ This outputs `AvESLuTion_Voice.exe` in the project root. You can copy or move it
 
 ---
 
-## Gemini API Key & Permanent Offline Arthur Voice
+## Offline Voice Assets & Gemini API Key
 
-Offline playback, speed/pitch DSP, microphone recording, audio file upload, **Stitch Library Clips**, MP3/WAV/SRT export, and **Arthur (`Old Man · Aged Baritone`)** zero-shot neural voice cloning (English & Mandarin Chinese) work out of the box with **no API key**.
+### Works Out of the Box (No API Key Required)
+- **36 Bundled Bilingual Offline Studio Clips (`public/offline-voices/`)**: Instant, studio-mastered EN & ZH audio across all 6 narrator styles for **Quentin**, **Clara**, and **Miles** with full MP3/WAV export.
+- **Instant Voice Cloner Lab**, **Broadcast Vocal Mastering DSP**, **WSOLA Speed/Pitch DSP**, **Microphone Recorder & Audio Upload**, **Stitch Library Clips**, **SRT/WAV/MP3 Exports**, and **Local Browser Speech Fallback**.
+- **Optional Local F5-TTS Worker (`Arthur — Old Man · Aged Baritone`)**: Powered by **F5-TTS v1 Base** on local CUDA GPU / CPU inside `offline_voices/arthur/` (`arthur_ref.wav` + `arthur_ref.txt`, cached weights, and isolated Python 3.11 venv). Clean EN/ZH reference stems for **Quentin** are also stored in `offline_voices/quentin/`. When running `AvESLuTion_Voice.exe`, keep the `offline_voices/` folder next to the `.exe` to retain local F5-TTS offline cloning.
 
-### Permanent Offline Voice Asset (`Arthur — Old Man · Aged Baritone`)
-- Powered by **F5-TTS v1 Base** on local CUDA GPU (`RTX 3070`) / CPU inside `offline_voices/arthur/` using your clean studio reference voice (`arthur_ref.wav` + `arthur_ref.txt`), pre-cached weights (`hf_cache/`), and isolated Python 3.11 environment (`venv/`).
-- When running `AvESLuTion_Voice.exe`, keep the `offline_voices/` folder next to the `.exe` to retain offline Arthur voice cloning.
-
-To enable all **11 Cloud Gemini Voices** and **AI EN ↔ ZH Script Translation**, configure an API key using either method:
+### Enabling Cloud Neural Synthesis, AI Auto-Tag & EN ↔ ZH Translation
+To enable custom-script neural synthesis across all 14 built-in voices, custom cloned voice personas, AI **Auto-tag**, and **EN ↔ ZH Script Translation**, configure a Gemini API key using either method:
 
 1. **In the App UI**:
    - Open **Settings → Gemini Speech & Translation Engine**.
@@ -96,15 +120,19 @@ To enable all **11 Cloud Gemini Voices** and **AI EN ↔ ZH Script Translation**
 
 ## How to Use AvESLuTion Voice
 
-1. **Create a Single-Narrator Clip**:
+1. **Create an Expressive Single-Narrator Clip**:
    - In **Studio → Single Narrator**, enter a title and script (or load a sample / import `.txt` or `.md`).
-   - Select **English** or **中文 (普通话)**, choose a **Voice** and **Narrator Style**, optionally add a **Delivery direction**, and adjust **Speed** / **Voice pitch**.
-   - Click **Generate Audio** (or press `Ctrl+Enter` / `Cmd+Enter`), then preview and export as **MP3**, **WAV**, or **SRT**.
-2. **Produce a Multi-Voice Episode**:
+   - Select **English** or **中文 (普通话)**, choose a **Voice** (including offline voices **Quentin**, **Clara**, **Miles**, or a custom cloned voice) and **Narrator Style**.
+   - Click **Auto-tag** (or pick tags manually from the **Human Performance Tags** drawer) to add natural human beats, pauses, and reactions, and prune individual tags in the **Performance Beat Strip**.
+   - Tune **Mastering**, **Speed**, and **Voice pitch**, click **Generate Audio** (`Ctrl+Enter` / `Cmd+Enter`), then preview and export as **MP3**, **WAV**, or **SRT**.
+2. **Clone a Custom Voice**:
+   - Click **+ Clone Voice** in Studio (or **+ Clone Voice from Audio** in Voices).
+   - Upload an audio clip, record from your mic, or load a **Quentin Reference** sample to extract its **Acoustic Voice DNA**, save it to your local library, and immediately select it in Studio.
+3. **Produce a Multi-Voice Episode**:
    - Switch to **Studio → Multi-Voice & Episode Stitcher**.
-   - Use **Multi-Voice Dialogue** to compose or paste `[Kore]: ...` / `[Charon]: ...` speaker lines and click **Synthesize Multi-Voice Episode**.
+   - Use **Multi-Voice Dialogue** to compose or paste `[Kore]: ...` / `[Quentin]: ...` speaker lines and click **Synthesize Multi-Voice Episode**.
    - Or use **Stitch Library Clips** to assemble any existing projects/recordings offline, tune silence gaps and `-1.0 dBFS` normalization, and click **Merge into Master Episode**.
-3. **Record or Import Your Own Audio**:
+4. **Record or Import Your Own Audio**:
    - Click **Record Voice** in the sidebar (or **Record** on mobile), record from your microphone or click **Upload Audio**, review the waveform, and click **Save to Studio**.
 
 ---
@@ -128,35 +156,43 @@ To enable all **11 Cloud Gemini Voices** and **AI EN ↔ ZH Script Translation**
 
 ```text
 AvEsLution_Voice/
-├── index.html                  # App shell, fonts, metadata & favicon link
-├── server.ts                   # Dev/prod Express + Vite entry server
+├── index.html                        # App shell, fonts, metadata & favicon link
+├── server.ts                         # Dev/prod Express + Vite entry server
+├── public/
+│   └── offline-voices/               # 36 pre-mastered EN/ZH WAV clips for Quentin, Clara & Miles
+├── offline_voices/
+│   └── quentin/                      # Clean EN & ZH reference WAV + transcript stems for Quentin
 ├── scripts/
-│   ├── arthur_f5_worker.py     # Persistent warm CUDA/CPU F5-TTS worker for offline Arthur cloning
-│   ├── build-exe.ts            # Bundles dist/ and compiles AvESLuTion_Voice.exe
-│   └── install-arthur-offline.ts # Verifies offline Arthur F5-TTS assets and venv
+│   ├── arthur_f5_worker.py           # Persistent warm CUDA/CPU F5-TTS worker for offline Arthur cloning
+│   ├── build-exe.ts                  # Bundles dist/ and compiles AvESLuTion_Voice.exe
+│   └── install-arthur-offline.ts     # Verifies offline Arthur F5-TTS assets and venv
 └── src/
-    ├── App.tsx                 # Root state, IndexedDB hydration & tab routing
+    ├── App.tsx                       # Root state, IndexedDB hydration, cloned voices & tab routing
     ├── server/
-    │   ├── createApiApp.ts     # Shared Express API routes (/api/tts/generate, /api/translate, /api/status, /api/settings/verify-key)
-    │   ├── offlineArthurTts.ts # Offline Arthur F5-TTS synthesis bridge & audio post-processing
-    │   └── standalone.ts       # Embedded static asset server for Windows .exe
+    │   ├── createApiApp.ts           # Express API (/api/tts/generate, /api/autotag, /api/translate, /api/status, /api/settings/verify-key)
+    │   ├── offlineArthurTts.ts       # Offline Arthur F5-TTS synthesis bridge & audio post-processing
+    │   └── standalone.ts             # Embedded static asset server for Windows .exe
     ├── components/
-    │   ├── StudioView.tsx      # Script editor, chapters, voice/style & acoustic controls
-    │   ├── EpisodeComposer.tsx # Multi-Voice Dialogue & Offline Clip Stitcher
-    │   ├── WaveformPlayer.tsx  # Drag-scrubbing player, A/B compare, teleprompter & exports
-    │   ├── VoiceRecorderPanel.tsx # Mic VU meter recorder, audio uploader & take review
-    │   ├── ProjectsDashboard.tsx  # Saved library, inline playback, filters & quick exports
-    │   ├── VoicesDirectory.tsx # 11-voice audition roster & narrator style catalog
-    │   ├── SettingsView.tsx    # Gemini API key verification, theme customizer & brand kit
-    │   └── SidebarNav.tsx      # Desktop sidebar & responsive mobile navigation
-    ├── types/audio.ts          # Voice profiles, narrator styles, sample scripts & types
+    │   ├── StudioView.tsx            # Script editor, Auto-tag & Beat Strip, voice/style & acoustic controls
+    │   ├── VoiceClonerModal.tsx      # Instant Voice Cloner Lab (upload/mic/reference DNA extraction)
+    │   ├── EpisodeComposer.tsx       # Multi-Voice Dialogue & Offline Clip Stitcher
+    │   ├── WaveformPlayer.tsx        # Drag-scrubbing player, live mastering DSP, A/B compare, teleprompter & exports
+    │   ├── VoiceRecorderPanel.tsx    # Mic VU meter recorder, audio uploader & take review
+    │   ├── ProjectsDashboard.tsx     # Saved library, inline playback, filters & quick exports
+    │   ├── VoicesDirectory.tsx       # 14-voice + custom clones audition roster & narrator style catalog
+    │   ├── SettingsView.tsx          # Gemini API key verification, theme customizer & AvESLuTion Voice brand kit
+    │   └── SidebarNav.tsx            # Desktop sidebar & responsive mobile navigation
+    ├── types/audio.ts                # 14 built-in voice profiles, narrator styles, sample scripts & types
     └── utils/
-        ├── apiKeyStore.ts      # Client API key persistence & browser TTS fallback
-        ├── audioExport.ts      # MP3/WAV/SRT export & Web Share helpers
-        ├── audioProcessing.ts  # WAV/MP3 codecs, WSOLA speed/pitch DSP & waveform peaks
-        ├── brandLogo.ts        # Dynamic SVG icon & AvESLuTion Voice lockup generators
-        ├── episodeStitcher.ts  # Multi-rate PCM resampling, cross-fades & -1 dBFS mastering
-        ├── projectLogic.ts     # Script stats, chapter splitter, SRT formatter & filtering
-        ├── projectStore.ts     # IndexedDB persistence & calibration demo seeding
-        └── themeConfig.ts      # Accent/font presets & dynamic favicon updater
+        ├── apiKeyStore.ts            # Client API key persistence & browser TTS fallback
+        ├── audioExport.ts            # MP3/WAV/SRT export (with baked mastering DSP) & Web Share helpers
+        ├── audioProcessing.ts        # Broadcast Vocal Mastering EQ/comp/limiter, WSOLA speed/pitch & WAV/MP3 codecs
+        ├── brandLogo.ts              # Dynamic SVG icon & AvESLuTion Voice lockup generators
+        ├── episodeStitcher.ts        # Multi-rate PCM resampling, cross-fades & -1 dBFS mastering
+        ├── expressionTags.ts         # 19 Human Performance Tags, parser, narrative hints & SRT sanitizer
+        ├── offlineTts.ts             # Bundled offline WAV asset lookup & Smart Hybrid Routing helpers
+        ├── projectLogic.ts           # Tag-aware script stats, chapter splitter, SRT formatter & filtering
+        ├── projectStore.ts           # IndexedDB persistence & calibration demo seeding
+        ├── themeConfig.ts            # 6 accent presets, 4 font pairings & dynamic favicon updater
+        └── voiceCloner.ts            # Autocorrelation F0 pitch/warmth/clarity Acoustic Voice DNA & IndexedDB store
 ```

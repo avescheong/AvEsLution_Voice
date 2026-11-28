@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import {
   formatVoiceDisplayName,
+  getVoiceProfile,
   type ExportFormat,
+  type MasteringPresetId,
   type ProjectWithAudio,
 } from '../types/audio';
 import {
@@ -24,7 +26,7 @@ import {
   shareOrDownloadAudio,
   triggerBrowserDownload,
 } from '../utils/audioExport';
-import { computeWaveformPeaks } from '../utils/audioProcessing';
+import { computeWaveformPeaks, MASTERING_PRESETS } from '../utils/audioProcessing';
 import { speakOfflineScript, type OfflineSpeechRunHandle } from '../utils/offlineTts';
 import {
   estimateExportBytes,
@@ -42,6 +44,7 @@ interface WaveformPlayerProps {
   defaultCompareId: string | null;
   speed: number;
   pitchSemitones: number;
+  masteringPreset?: MasteringPresetId;
   preferredFormat: ExportFormat;
   hasUnsavedScriptEdits: boolean;
   onSaveSpeedPitch: (
@@ -62,6 +65,7 @@ export function WaveformPlayer({
   defaultCompareId,
   speed,
   pitchSemitones,
+  masteringPreset = 'studio',
   preferredFormat,
   hasUnsavedScriptEdits,
   onSaveSpeedPitch,
@@ -150,10 +154,15 @@ export function WaveformPlayer({
     effectiveSlot === 'A' &&
     (Math.abs(speed - project.speed) > 0.005 || pitchSemitones !== project.pitchSemitones);
 
-  // Re-render processed PCM whenever active take or debounced speed/pitch changes
+  // Re-render processed PCM whenever active take, debounced speed/pitch, or mastering preset changes
   const processed = useMemo(() => {
     try {
-      const rendered = renderProcessedWav(activeTake.wavBytes, dspSpeed, dspPitch);
+      const rendered = renderProcessedWav(
+        activeTake.wavBytes,
+        dspSpeed,
+        dspPitch,
+        masteringPreset
+      );
       const peaks = computeWaveformPeaks(rendered.samples, 64);
       return {
         wavBytes: rendered.wavBytes,
@@ -179,6 +188,7 @@ export function WaveformPlayer({
     activeTake.waveformPeaks,
     dspSpeed,
     dspPitch,
+    masteringPreset,
   ]);
 
   const segments = useMemo(() => {
@@ -273,6 +283,7 @@ export function WaveformPlayer({
       styleId: activeTake.styleId,
       speed: activeSpeed,
       pitchSemitones: activePitch,
+      gender: getVoiceProfile(activeTake.voiceName).gender,
       onSegmentStart: (idx, total) => {
         const ratio = total > 0 ? idx / total : 0;
         setCurrentTime(Number((ratio * totalDur).toFixed(2)));
@@ -396,7 +407,8 @@ export function WaveformPlayer({
           format,
           activeSpeed,
           activePitch,
-          mp3Bitrate
+          mp3Bitrate,
+          masteringPreset
         );
         triggerBrowserDownload(blob, filename);
         setExportStatus(`Exported ${filename} (${formatByteSize(byteSize)})`);
@@ -434,7 +446,8 @@ export function WaveformPlayer({
         preferredFormat,
         activeSpeed,
         activePitch,
-        mp3Bitrate
+        mp3Bitrate,
+        masteringPreset
       );
       setExportStatus(
         outcome === 'shared'
@@ -544,10 +557,18 @@ export function WaveformPlayer({
             <span className="font-mono tabular-nums">{formatSpeedLabel(activeSpeed)}</span>
             <span aria-hidden="true"> · </span>
             <span className="font-mono tabular-nums">{formatPitchLabel(activePitch)}</span>
+            {masteringPreset !== 'raw' && !isOfflineSpeechOnly && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="text-blue-700 font-medium">
+                  {MASTERING_PRESETS.find((m) => m.id === masteringPreset)?.label ?? 'Studio'}
+                </span>
+              </>
+            )}
           </p>
           {isOfflineSpeechOnly && (
             <p className="mt-2 text-[11px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1.5">
-              Offline Local Speech Engine · Speaks custom EN/ZH scripts &amp; inline tags with zero internet. Load any of Clara&apos;s 12 bundled style samples for direct MP3/WAV file export.
+              Offline Local Speech Engine · Speaks custom EN/ZH scripts &amp; inline tags with zero internet. Load any of {getVoiceProfile(activeTake.voiceName).name}&apos;s 12 bundled style samples for direct MP3/WAV file export.
             </p>
           )}
           {activeTake.isDemoSeed && onSynthesizeDemo && (
@@ -882,7 +903,7 @@ export function WaveformPlayer({
               disabled={busyFormat !== null || isOfflineSpeechOnly}
               title={
                 isOfflineSpeechOnly
-                  ? 'Load one of Clara’s 12 bundled style clips or use a studio voice for MP3 export'
+                  ? `Load one of ${getVoiceProfile(activeTake.voiceName).name}’s 12 bundled style clips or use a studio voice for MP3 export`
                   : undefined
               }
               className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
@@ -905,7 +926,7 @@ export function WaveformPlayer({
               disabled={busyFormat !== null || isOfflineSpeechOnly}
               title={
                 isOfflineSpeechOnly
-                  ? 'Load one of Clara’s 12 bundled style clips or use a studio voice for WAV export'
+                  ? `Load one of ${getVoiceProfile(activeTake.voiceName).name}’s 12 bundled style clips or use a studio voice for WAV export`
                   : undefined
               }
               className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${

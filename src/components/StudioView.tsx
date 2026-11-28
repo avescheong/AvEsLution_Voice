@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  AudioLines,
   ChevronDown,
   FileUp,
   KeyRound,
@@ -9,14 +10,17 @@ import {
   Mic,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   SmilePlus,
+  Sparkles,
   Trash2,
   Undo2,
   Volume2,
   X,
 } from 'lucide-react';
 import {
+  getVoiceProfile,
   NARRATOR_STYLES,
   SAMPLE_SCRIPTS,
   SUPPORTED_LANGUAGES,
@@ -24,6 +28,7 @@ import {
   VOICE_PROFILES,
   type ExportFormat,
   type LanguageCode,
+  type MasteringPresetId,
   type NarratorStyleId,
   type ProjectWithAudio,
   type VoiceAgeGroup,
@@ -34,15 +39,22 @@ import {
   speakBrowserFallback,
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
-import { base64ToUint8Array } from '../utils/audioProcessing';
+import { base64ToUint8Array, MASTERING_PRESETS } from '../utils/audioProcessing';
 import {
   countExpressionTags,
+  EXPRESSION_TAG_CATEGORIES,
   EXPRESSION_TAGS,
+  removeExpressionTagAtIndex,
   stripExpressionTags,
   tokenizeScriptWithTags,
   type AutoTagIntensity,
+  type ExpressionTagCategory,
 } from '../utils/expressionTags';
-import { getOfflineStyleClip } from '../utils/offlineTts';
+import {
+  findMatchingOfflineStyleClip,
+  getOfflineStyleClip,
+  isBundledOfflineVoice,
+} from '../utils/offlineTts';
 import {
   analyzeScript,
   detectScriptLanguage,
@@ -52,6 +64,7 @@ import {
   resolveTranslationDirection,
   splitLongScriptIntoChapters,
 } from '../utils/projectLogic';
+import type { ClonedVoiceRecord } from '../utils/voiceCloner';
 import { EpisodeComposer } from './EpisodeComposer';
 import { WaveformPlayer } from './WaveformPlayer';
 
@@ -78,6 +91,11 @@ interface StudioViewProps {
   onDismissAutoTagUndo: () => void;
   voiceName: VoiceName;
   onVoiceChange: (voice: VoiceName) => void;
+  clonedVoices: ClonedVoiceRecord[];
+  activeClonedVoiceId: string | null;
+  onSelectClonedVoice: (id: string | null) => void;
+  onDeleteClonedVoice: (id: string) => void;
+  onOpenCloner: () => void;
   styleId: NarratorStyleId;
   onStyleChange: (style: NarratorStyleId) => void;
   customNote: string;
@@ -86,6 +104,8 @@ interface StudioViewProps {
   onSpeedChange: (speed: number) => void;
   pitchSemitones: number;
   onPitchChange: (semitones: number) => void;
+  masteringPreset: MasteringPresetId;
+  onMasteringPresetChange: (preset: MasteringPresetId) => void;
   preferredFormat: ExportFormat;
   onFormatChange: (format: ExportFormat) => void;
   hasApiKey: boolean;
@@ -121,6 +141,26 @@ interface StudioViewProps {
 const SPEED_PRESETS = [0.75, 1.0, 1.25, 1.5];
 const MAX_SCRIPT_CHARS = 3500;
 
+function getTagCategoryChipClass(category?: ExpressionTagCategory): string {
+  if (category === 'reaction') {
+    return 'border-amber-200/90 bg-amber-50/80 text-amber-900 hover:bg-amber-100';
+  }
+  if (category === 'pacing') {
+    return 'border-sky-200/90 bg-sky-50/80 text-sky-900 hover:bg-sky-100';
+  }
+  return 'border-purple-200/90 bg-purple-50/80 text-purple-800 hover:bg-purple-100';
+}
+
+function getTagBackdropMarkClass(category?: ExpressionTagCategory): string {
+  if (category === 'reaction') {
+    return 'bg-amber-50 text-amber-800 rounded-[4px] ring-1 ring-amber-200/90 font-normal';
+  }
+  if (category === 'pacing') {
+    return 'bg-sky-50 text-sky-800 rounded-[4px] ring-1 ring-sky-200/90 font-normal';
+  }
+  return 'bg-purple-50 text-purple-700 rounded-[4px] ring-1 ring-purple-200/90 font-normal';
+}
+
 export function StudioView({
   title,
   onTitleChange,
@@ -144,6 +184,11 @@ export function StudioView({
   onDismissAutoTagUndo,
   voiceName,
   onVoiceChange,
+  clonedVoices,
+  activeClonedVoiceId,
+  onSelectClonedVoice,
+  onDeleteClonedVoice,
+  onOpenCloner,
   styleId,
   onStyleChange,
   customNote,
@@ -152,6 +197,8 @@ export function StudioView({
   onSpeedChange,
   pitchSemitones,
   onPitchChange,
+  masteringPreset,
+  onMasteringPresetChange,
   preferredFormat,
   onFormatChange,
   hasApiKey,
@@ -184,7 +231,7 @@ export function StudioView({
 
   const [voiceAgeFilter, setVoiceAgeFilter] = useState<'all' | VoiceAgeGroup>('all');
   const [previewLoadingVoice, setPreviewLoadingVoice] = useState<VoiceName | null>(null);
-  const [previewPlayingVoice, setPreviewPlayingVoice] = useState<VoiceName | null>(null);
+  const [previewPlayingVoice, setPreviewPlayingVoice] = useState<string | null>(null);
   const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [scriptChapters, setScriptChapters] = useState<string[]>([]);
@@ -242,6 +289,12 @@ export function StudioView({
       ? VOICE_PROFILES
       : VOICE_PROFILES.filter((v) => v.ageGroup === voiceAgeFilter);
 
+  const activeClone = activeClonedVoiceId
+    ? clonedVoices.find((c) => c.id === activeClonedVoiceId) ?? null
+    : null;
+  const showClonedInList =
+    clonedVoices.length > 0 && (voiceAgeFilter === 'all' || voiceAgeFilter === 'offline');
+
   const langMeta =
     SUPPORTED_LANGUAGES.find((l) => l.code === language) ?? SUPPORTED_LANGUAGES[0];
   const stats = analyzeScript(text, language, speed);
@@ -250,7 +303,13 @@ export function StudioView({
   const translationDir = resolveTranslationDirection(text, language);
   const charProgressPct = Math.min(100, Math.round((stats.charCount / MAX_SCRIPT_CHARS) * 100));
   const scriptTokens = tokenizeScriptWithTags(text);
+  const activeTagTokens = scriptTokens.filter((t) => t.type === 'tag');
   const tagCount = countExpressionTags(text);
+  const isMatchedBundledOfflineClip = Boolean(
+    !activeClone &&
+      isBundledOfflineVoice(voiceName) &&
+      findMatchingOfflineStyleClip(text, language, styleId, voiceName)
+  );
 
   const hasUnsavedScriptEdits = Boolean(
     activeProject &&
@@ -324,7 +383,8 @@ export function StudioView({
   };
 
   const handleLoadOfflineStyleSample = () => {
-    const clip = getOfflineStyleClip(language, styleId);
+    const targetVoice = isBundledOfflineVoice(voiceName) ? voiceName : 'OfflineFemale';
+    const clip = getOfflineStyleClip(language, styleId, targetVoice);
     onTitleChange(clip.title);
     onTextChange(clip.text);
     onDismissAutoTagUndo();
@@ -346,6 +406,42 @@ export function StudioView({
     }
   };
 
+  const handlePlayCloneReference = async (clone: ClonedVoiceRecord) => {
+    setPreviewError(null);
+    setPreviewNotice(null);
+    if (previewPlayingVoice === clone.id) {
+      previewAudioRef.current?.pause();
+      stopBrowserFallback();
+      setPreviewPlayingVoice(null);
+      return;
+    }
+    previewAudioRef.current?.pause();
+    stopBrowserFallback();
+
+    let url = previewCacheRef.current.get(clone.id);
+    if (!url) {
+      const ab = clone.referenceWavBytes.buffer.slice(
+        clone.referenceWavBytes.byteOffset,
+        clone.referenceWavBytes.byteOffset + clone.referenceWavBytes.byteLength
+      ) as ArrayBuffer;
+      url = URL.createObjectURL(new Blob([ab], { type: 'audio/wav' }));
+      previewCacheRef.current.set(clone.id, url);
+    }
+
+    const audio = new Audio(url);
+    previewAudioRef.current = audio;
+    audio.onended = () => setPreviewPlayingVoice(null);
+    setPreviewPlayingVoice(clone.id);
+    setPreviewNotice(
+      `Auditioning cloned reference for ${clone.name} (${clone.dna.registerLabel}, ${clone.dna.fundamentalHz} Hz).`
+    );
+    try {
+      await audio.play();
+    } catch {
+      setPreviewPlayingVoice(null);
+    }
+  };
+
   const handleQuickVoicePreview = async (voiceId: VoiceName) => {
     setPreviewError(null);
     setPreviewNotice(null);
@@ -363,19 +459,19 @@ export function StudioView({
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = language === 'zh' ? voice.sampleZh : voice.sampleEn;
 
-    if (voiceId === 'OfflineFemale') {
-      const clip = getOfflineStyleClip(language, styleId);
+    if (isBundledOfflineVoice(voiceId)) {
+      const clip = getOfflineStyleClip(language, styleId, voiceId);
       const styleMeta = NARRATOR_STYLES.find((s) => s.id === styleId) ?? NARRATOR_STYLES[0];
       const audio = new Audio(clip.url);
       previewAudioRef.current = audio;
       audio.onended = () => setPreviewPlayingVoice(null);
       audio.onerror = () => {
         setPreviewPlayingVoice(null);
-        setPreviewError('Could not load bundled Clara offline clip.');
+        setPreviewError(`Could not load bundled ${voice.name} offline clip.`);
       };
       setPreviewPlayingVoice(voiceId);
       setPreviewNotice(
-        `Auditioning Clara (Offline Female) · ${language === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline.`
+        `Auditioning ${voice.name} (${voice.roleLabel}) · ${language === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline.`
       );
       try {
         await audio.play();
@@ -544,23 +640,48 @@ export function StudioView({
               className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
             >
               <span className="flex-1 min-w-[200px]">
-                Offline studio mode — Clara (Offline Female · EN &amp; ZH, all 6 narrator styles)
-                {offlineVoices.includes('ElderMan') ? ', Arthur (Old Man)' : ''}, DSP tuning &amp;
-                clip stitching run 100% offline. Add a Gemini API key for all 12 voices, Auto-tag
-                &amp; AI translation.
+                Offline studio mode — Quentin (Cloned Narrator), Clara (Offline Female) &amp; Miles
+                (Offline Male · EN &amp; ZH, all 6 styles)
+                {offlineVoices.includes('ElderMan') ? ', Arthur (Old Man)' : ''}, vocal mastering
+                &amp; clip stitching run 100% offline. Add a Gemini API key for custom scripts across
+                all {VOICE_PROFILES.length} voices &amp; AI Auto-tag.
               </span>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
+                    onVoiceChange('OfflineQuentin');
+                    const clip = getOfflineStyleClip(language, styleId, 'OfflineQuentin');
+                    onTitleChange(clip.title);
+                    onTextChange(clip.text);
+                  }}
+                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Use Quentin Offline</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     onVoiceChange('OfflineFemale');
-                    const clip = getOfflineStyleClip(language, styleId);
+                    const clip = getOfflineStyleClip(language, styleId, 'OfflineFemale');
                     onTitleChange(clip.title);
                     onTextChange(clip.text);
                   }}
                   className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <span>Use Clara Offline</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVoiceChange('OfflineMale');
+                    const clip = getOfflineStyleClip(language, styleId, 'OfflineMale');
+                    onTitleChange(clip.title);
+                    onTextChange(clip.text);
+                  }}
+                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Use Miles Offline</span>
                 </button>
                 {offlineVoices.includes('ElderMan') && (
                   <button
@@ -892,10 +1013,7 @@ export function StudioView({
                 >
                   {scriptTokens.map((tok, idx) =>
                     tok.type === 'tag' ? (
-                      <mark
-                        key={idx}
-                        className="bg-purple-50 text-purple-700 rounded-[4px] ring-1 ring-purple-200/90 font-normal"
-                      >
+                      <mark key={idx} className={getTagBackdropMarkClass(tok.category)}>
                         {tok.value}
                       </mark>
                     ) : (
@@ -940,6 +1058,48 @@ export function StudioView({
                 }`}
               />
             </div>
+
+            {/* Interactive Performance Beat Strip (1-Click Individual Tag Removal) */}
+            {activeTagTokens.length > 0 && (
+              <div
+                aria-label="Active performance cues"
+                className="mt-2.5 flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-50/90 border border-slate-200/80"
+              >
+                <span className="text-[11px] font-medium text-slate-500 mr-1">
+                  Performance beats ({activeTagTokens.length}):
+                </span>
+                {activeTagTokens.map((tok) => (
+                  <span
+                    key={`${tok.tagId}-${tok.tagOrdinal}`}
+                    className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border text-[11px] font-medium ${getTagCategoryChipClass(tok.category)}`}
+                  >
+                    <span>[{tok.tagId}]</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof tok.tagOrdinal === 'number') {
+                          onTextChange(removeExpressionTagAtIndex(text, tok.tagOrdinal));
+                        }
+                      }}
+                      aria-label={`Remove [${tok.tagId}] tag`}
+                      className="w-4 h-4 rounded hover:bg-black/10 inline-flex items-center justify-center transition-colors"
+                    >
+                      <X className="w-2.5 h-2.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTextChange(stripExpressionTags(text));
+                    onDismissAutoTagUndo();
+                  }}
+                  className="ml-auto text-[11px] font-medium text-slate-500 hover:text-red-700 whitespace-nowrap"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
 
             {/* Dedicated Word Count, Speech Length Estimator & ElevenLabs-style Auto-tag Bar */}
             <div
@@ -1037,65 +1197,88 @@ export function StudioView({
                 <div
                   role="dialog"
                   aria-label="Expressive tags menu"
-                  className="absolute right-0 bottom-full mb-2 w-[300px] sm:w-[340px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-200 bg-white shadow-lg p-3.5 z-30 space-y-3"
+                  className="absolute right-0 top-full mt-2 w-[320px] sm:w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 z-40 space-y-3"
                 >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-900">
-                            Human Performance Tags
-                          </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-semibold text-slate-900">
+                        Human Performance Tags
+                      </span>
+                      <span className="block text-[11px] text-slate-500">
+                        Natural acting cues &amp; breath timing · hover any tag for tip
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoTagMenuOpen(false)}
+                      aria-label="Close tags menu"
+                      className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-700 shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Auto-tag intensity
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAutoTagMenuOpen(false);
+                          onAutoTag(autoTagIntensity);
+                        }}
+                        disabled={isAutoTagging || !text.trim()}
+                        className="text-[11px] font-semibold text-purple-700 hover:text-purple-900 disabled:text-slate-400 inline-flex items-center gap-1"
+                      >
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        <span>Run Smart Auto-Tag</span>
+                      </button>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Auto-tag intensity"
+                      className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 rounded-lg"
+                    >
+                      {(['subtle', 'natural', 'expressive'] as AutoTagIntensity[]).map((level) => {
+                        const active = autoTagIntensity === level;
+                        return (
                           <button
+                            key={level}
                             type="button"
-                            onClick={() => setIsAutoTagMenuOpen(false)}
-                            aria-label="Close tags menu"
-                            className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-700"
+                            aria-pressed={active}
+                            onClick={() => setAutoTagIntensity(level)}
+                            className={`min-h-[28px] px-2 py-1 rounded-md text-[11px] font-medium capitalize transition-colors ${
+                              active
+                                ? 'bg-white text-purple-800 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
                           >
-                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            {level}
                           </button>
-                        </div>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                        <div className="space-y-1.5">
-                          <span className="block text-[11px] font-medium text-slate-500">
-                            Auto-tag intensity
-                          </span>
-                          <div
-                            role="group"
-                            aria-label="Auto-tag intensity"
-                            className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 rounded-lg"
-                          >
-                            {(['subtle', 'natural', 'expressive'] as AutoTagIntensity[]).map(
-                              (level) => {
-                                const active = autoTagIntensity === level;
-                                return (
-                                  <button
-                                    key={level}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => setAutoTagIntensity(level)}
-                                    className={`min-h-[28px] px-2 py-1 rounded-md text-[11px] font-medium capitalize transition-colors ${
-                                      active
-                                        ? 'bg-white text-purple-800 shadow-xs'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                    }`}
-                                  >
-                                    {level}
-                                  </button>
-                                );
-                              }
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <span className="block text-[11px] font-medium text-slate-500">
-                            Insert tag at cursor
+                  {/* Categorized 18-Tag Palette */}
+                  <div className="space-y-3">
+                    {EXPRESSION_TAG_CATEGORIES.map((cat) => {
+                      const catTags = EXPRESSION_TAGS.filter((t) => t.category === cat.id);
+                      return (
+                        <div key={cat.id} className="space-y-1.5">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            {language === 'zh' ? `${cat.label} · ${cat.zhLabel}` : cat.label}
                           </span>
                           <div className="flex flex-wrap gap-1.5">
-                            {EXPRESSION_TAGS.map((tag) => (
+                            {catTags.map((tag) => (
                               <button
                                 key={tag.id}
                                 type="button"
+                                title={tag.hint}
                                 onClick={() => handleInsertExpressionTag(tag.id)}
-                                className="px-2 py-1 rounded-md border border-purple-200/80 bg-purple-50/70 hover:bg-purple-100 text-[11px] font-medium text-purple-800 transition-colors whitespace-nowrap"
+                                className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap ${getTagCategoryChipClass(tag.category)}`}
                               >
                                 [{tag.label}]
                                 {language === 'zh' ? ` ${tag.zhLabel}` : ''}
@@ -1103,25 +1286,28 @@ export function StudioView({
                             ))}
                           </div>
                         </div>
+                      );
+                    })}
+                  </div>
 
-                        {tagCount > 0 && (
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <span className="text-[11px] text-slate-500">
-                              {tagCount} active in script
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onTextChange(stripExpressionTags(text));
-                                onDismissAutoTagUndo();
-                                setIsAutoTagMenuOpen(false);
-                              }}
-                              className="text-[11px] font-semibold text-red-700 hover:text-red-900"
-                            >
-                              Remove all tags
-                            </button>
-                          </div>
-                        )}
+                  {tagCount > 0 && (
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-500">
+                        {tagCount} active in script
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTextChange(stripExpressionTags(text));
+                          onDismissAutoTagUndo();
+                          setIsAutoTagMenuOpen(false);
+                        }}
+                        className="text-[11px] font-semibold text-red-700 hover:text-red-900"
+                      >
+                        Remove all tags
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1188,6 +1374,7 @@ export function StudioView({
             defaultCompareId={compareCandidateId}
             speed={speed}
             pitchSemitones={pitchSemitones}
+            masteringPreset={masteringPreset}
             preferredFormat={preferredFormat}
             hasUnsavedScriptEdits={hasUnsavedScriptEdits}
             onSaveSpeedPitch={onSaveSpeedPitch}
@@ -1237,13 +1424,20 @@ export function StudioView({
           </div>
         ) : (
           <>
-        {/* Voice Selector with Age Filter & Inline Audition */}
+        {/* Voice Selector with Instant Voice Cloner, Age Filter & Inline Audition */}
         <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-slate-900 tracking-wide">
-              Voice ({VOICE_PROFILES.length})
+              Voice ({VOICE_PROFILES.length + clonedVoices.length})
             </h2>
-            <span className="text-[11px] text-slate-500">Click play to audition</span>
+            <button
+              type="button"
+              onClick={onOpenCloner}
+              className="min-h-[26px] px-2.5 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200/80 text-[11px] font-semibold text-blue-800 inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-3 h-3" aria-hidden="true" />
+              <span>Clone Voice</span>
+            </button>
           </div>
 
           <div
@@ -1289,10 +1483,91 @@ export function StudioView({
           <div
             role="radiogroup"
             aria-label="Select voice"
-            className="divide-y divide-slate-100 border border-slate-200/90 rounded-lg max-h-[212px] overflow-y-auto"
+            className="divide-y divide-slate-100 border border-slate-200/90 rounded-lg max-h-[268px] overflow-y-auto"
           >
+            {/* User Cloned Voices */}
+            {showClonedInList &&
+              clonedVoices.map((clone) => {
+                const selected = activeClonedVoiceId === clone.id;
+                const isPlayingPreview = previewPlayingVoice === clone.id;
+                return (
+                  <div
+                    key={clone.id}
+                    className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 transition-colors ${
+                      selected ? 'bg-blue-700/8' : 'bg-blue-50/25 hover:bg-blue-50/50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onSelectClonedVoice(clone.id)}
+                      className="flex-1 min-w-0 py-0.5 text-left flex items-center gap-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                          selected ? 'border-blue-700 bg-blue-700' : 'border-slate-300'
+                        }`}
+                      >
+                        {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span
+                            className={`text-xs font-semibold ${
+                              selected ? 'text-blue-800' : 'text-slate-900'
+                            }`}
+                          >
+                            {clone.name}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium inline-flex items-center gap-0.5">
+                            <AudioLines className="w-2.5 h-2.5" aria-hidden="true" />
+                            Cloned · {clone.dna.fundamentalHz}Hz
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {clone.roleLabel} · {clone.dna.registerLabel}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handlePlayCloneReference(clone)}
+                        aria-label={
+                          isPlayingPreview
+                            ? `Stop ${clone.name} reference preview`
+                            : `Play ${clone.name} reference preview`
+                        }
+                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                          isPlayingPreview
+                            ? 'bg-blue-700 text-white'
+                            : 'text-slate-500 hover:text-blue-700 hover:bg-blue-100/70'
+                        }`}
+                      >
+                        {isPlayingPreview ? (
+                          <Pause className="w-3 h-3 fill-current" aria-hidden="true" />
+                        ) : (
+                          <Play className="w-3 h-3 fill-current ml-0.5" aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteClonedVoice(clone.id)}
+                        aria-label={`Delete cloned voice ${clone.name}`}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-red-700 hover:bg-red-50 transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
             {filteredVoices.map((voice) => {
-              const selected = voiceName === voice.id;
+              const selected = !activeClonedVoiceId && voiceName === voice.id;
               const isLoadingPreview = previewLoadingVoice === voice.id;
               const isPlayingPreview = previewPlayingVoice === voice.id;
 
@@ -1329,7 +1604,7 @@ export function StudioView({
                         </span>
                         {offlineVoices.includes(voice.id) && (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
-                            Offline Ready
+                            {voice.id === 'OfflineQuentin' ? 'Cloned Offline' : 'Offline Ready'}
                           </span>
                         )}
                         {language === 'zh' && (
@@ -1528,6 +1803,45 @@ export function StudioView({
           </div>
         </div>
 
+        {/* Studio Vocal Mastering Preset (Real-Time Biquad EQ + Soft Compression DSP) */}
+        <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-xs font-semibold text-slate-900 tracking-wide">
+              Vocal Mastering
+            </h2>
+            <span className="text-[11px] text-slate-500">Live playback &amp; export</span>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Vocal mastering preset"
+            className="grid grid-cols-2 gap-1.5"
+          >
+            {MASTERING_PRESETS.map((preset) => {
+              const selected = masteringPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={preset.description}
+                  onClick={() => onMasteringPresetChange(preset.id)}
+                  className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors ${
+                    selected
+                      ? 'border-blue-700 bg-blue-700/6 text-blue-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-[11px] font-semibold truncate">
+                    {language === 'zh' ? preset.zhLabel : preset.label}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate">{preset.description}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Preferred Export Format */}
         <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between">
           <span className="text-xs font-medium text-slate-700">Default export</span>
@@ -1559,10 +1873,32 @@ export function StudioView({
 
         {studioMode === 'single' && (
           <>
-            {voiceName === 'OfflineFemale' && (
+            {activeClone && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-blue-50/75 border border-blue-200 text-[11px] text-blue-950">
+                <span className="font-medium">
+                  Cloned DNA · {activeClone.name} ({activeClone.dna.fundamentalHz} Hz ·{' '}
+                  {activeClone.dna.registerLabel})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSelectClonedVoice(null)}
+                  className="font-semibold underline underline-offset-2 text-blue-800 hover:text-blue-950 whitespace-nowrap"
+                >
+                  Exit Clone
+                </button>
+              </div>
+            )}
+
+            {!activeClone && isBundledOfflineVoice(voiceName) && (
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
                 <span className="font-medium">
-                  Offline Female · Clara ({language === 'zh' ? '中文' : 'EN'} · All 6 Styles)
+                  {getVoiceProfile(voiceName).name} ({language === 'zh' ? '中文' : 'EN'} ·{' '}
+                  {isMatchedBundledOfflineClip
+                    ? '100% Offline Clip'
+                    : hasApiKey
+                      ? 'Smart Hybrid: Studio Flash TTS'
+                      : 'Offline Local Speech'}
+                  )
                 </span>
                 <button
                   type="button"
@@ -1574,7 +1910,7 @@ export function StudioView({
               </div>
             )}
 
-            {voiceName === 'ElderMan' && offlineVoices.includes('ElderMan') && (
+            {!activeClone && voiceName === 'ElderMan' && offlineVoices.includes('ElderMan') && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
                 <span className="font-medium">
                   {!hasApiKey || preferOfflineArthur
@@ -1616,13 +1952,17 @@ export function StudioView({
                 </>
               ) : (
                 <span>
-                  {voiceName === 'OfflineFemale'
-                    ? 'Generate Audio (Offline · Clara)'
-                    : voiceName === 'ElderMan' &&
-                        offlineVoices.includes('ElderMan') &&
-                        (!hasApiKey || preferOfflineArthur)
-                      ? 'Generate Audio (Offline · Arthur)'
-                      : 'Generate Audio'}
+                  {activeClone
+                    ? `Generate Audio (${activeClone.name})`
+                    : isBundledOfflineVoice(voiceName)
+                      ? isMatchedBundledOfflineClip || !hasApiKey
+                        ? `Generate Audio (Offline · ${getVoiceProfile(voiceName).name})`
+                        : `Generate Audio (${getVoiceProfile(voiceName).name} Studio)`
+                      : voiceName === 'ElderMan' &&
+                          offlineVoices.includes('ElderMan') &&
+                          (!hasApiKey || preferOfflineArthur)
+                        ? 'Generate Audio (Offline · Arthur)'
+                        : 'Generate Audio'}
                 </span>
               )}
             </button>

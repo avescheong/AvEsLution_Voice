@@ -1,8 +1,25 @@
-import type { LanguageCode, NarratorStyleId } from '../types/audio';
+import type { LanguageCode, NarratorStyleId, VoiceName } from '../types/audio';
 import {
   buildOfflineProsodySegments,
   stripExpressionTags,
 } from './expressionTags';
+
+export type OfflineBundledVoiceId = 'OfflineQuentin' | 'OfflineFemale' | 'OfflineMale';
+
+export function isBundledOfflineVoice(
+  voiceName: VoiceName
+): voiceName is OfflineBundledVoiceId {
+  return (
+    voiceName === 'OfflineQuentin' ||
+    voiceName === 'OfflineFemale' ||
+    voiceName === 'OfflineMale'
+  );
+}
+
+export const QUENTIN_REFERENCE_URLS = {
+  en: '/offline-voices/quentin-en-documentary.wav',
+  zh: '/offline-voices/quentin-zh-documentary.wav',
+} as const;
 
 export interface OfflineStyleClip {
   language: LanguageCode;
@@ -99,23 +116,207 @@ export const OFFLINE_FEMALE_CLIPS: OfflineStyleClip[] = [
   },
 ];
 
+export const OFFLINE_MALE_CLIPS: OfflineStyleClip[] = [
+  {
+    language: 'en',
+    styleId: 'documentary',
+    title: 'Miles Offline — Documentary',
+    text: 'High above the volcanic ridge, golden dawn illuminates a vast network of alpine rivers feeding the valleys below.',
+    url: '/offline-voices/miles-en-documentary.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'conversational',
+    title: 'Miles Offline — Conversational',
+    text: 'Hey there, welcome to AvESLuTion Voice! Drop your script right in, tweak the pacing, and let us bring your ideas to life.',
+    url: '/offline-voices/miles-en-conversational.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'news',
+    title: 'Miles Offline — News Anchor',
+    text: 'Good morning. Innovation across independent media studios is accelerating as bilingual creators adopt instant offline voice tools.',
+    url: '/offline-voices/miles-en-news.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'storyteller',
+    title: 'Miles Offline — Storyteller',
+    text: 'With a crisp snap of the compass lid, Julian grinned at the horizon and raced toward the waiting airship.',
+    url: '/offline-voices/miles-en-storyteller.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'calm',
+    title: 'Miles Offline — Calm & Meditative',
+    text: 'Pause for a moment and take a clear, refreshing breath. Feel your focus settle as the rhythm slows around you.',
+    url: '/offline-voices/miles-en-calm.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'commercial',
+    title: 'Miles Offline — Commercial',
+    text: 'Power up your next launch with AvESLuTion Voice! Crisp English and Chinese voiceovers with bright energy, ready to export in seconds!',
+    url: '/offline-voices/miles-en-commercial.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'documentary',
+    title: '迈尔斯离线男声 — 纪录片旁白',
+    text: '清晨的阳光洒满辽阔的高原山脊，奔腾的雪水穿过峡谷，为远方的绿洲注入生生不息的活力。',
+    url: '/offline-voices/miles-zh-documentary.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'conversational',
+    title: '迈尔斯离线男声 — 自然对话',
+    text: '嗨，欢迎来到 AvESLuTion Voice！把你的灵感写下来，挑一个喜欢的风格，咱们马上让文字开口说话。',
+    url: '/offline-voices/miles-zh-conversational.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'news',
+    title: '迈尔斯离线男声 — 新闻播报',
+    text: '各位听众早上好。今天为您带来最新科技播报，越来越多创作者正在使用离线双语语音工具提升制作效率。',
+    url: '/offline-voices/miles-zh-news.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'storyteller',
+    title: '迈尔斯离线男声 — 有声书讲述',
+    text: '咔嗒一声合上黄铜罗盘，少年望向云海尽头灿烂的晨光，迈开脚步朝远方的飞艇奔去。',
+    url: '/offline-voices/miles-zh-storyteller.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'calm',
+    title: '迈尔斯离线男声 — 舒缓冥想',
+    text: '放慢手头的节奏，轻轻吸一口清新的空气，让清晰平稳的呼吸为你带来焕然一新的平静。',
+    url: '/offline-voices/miles-zh-calm.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'commercial',
+    title: '迈尔斯离线男声 — 广告解说',
+    text: '立即体验 AvESLuTion Voice 语音工作室！明亮饱满的中英双语播音，全风格离线可用，一键导出高清音频！',
+    url: '/offline-voices/miles-zh-commercial.wav',
+  },
+];
+
+export const OFFLINE_QUENTIN_CLIPS: OfflineStyleClip[] = [
+  {
+    language: 'en',
+    styleId: 'documentary',
+    title: 'Quentin Cloned — Documentary',
+    text: 'Every second, billions of lines of code face a single question. What happens next? Without decision-making, a computer is just a fast calculator following one rigid track from top to bottom.',
+    url: '/offline-voices/quentin-en-documentary.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'conversational',
+    title: 'Quentin Cloned — Conversational',
+    text: 'When Guido van Rossum released Python in 1991, he wanted code to read like plain English.',
+    url: '/offline-voices/quentin-en-conversational.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'news',
+    title: 'Quentin Cloned — News & Educator',
+    text: 'In 1854, mathematician George Boole proved that logic boils down to two stark answers: true or false.',
+    url: '/offline-voices/quentin-en-news.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'storyteller',
+    title: 'Quentin Cloned — Storyteller',
+    text: 'Think of an if, elif, and else chain like a railway junction with a single locomotive approaching at full speed.',
+    url: '/offline-voices/quentin-en-storyteller.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'calm',
+    title: 'Quentin Cloned — Calm & Measured',
+    text: 'Put those three pieces together: comparison operators, ordered if, elif, else branches, and clean four-space indentation, and static instructions come alive.',
+    url: '/offline-voices/quentin-en-calm.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'commercial',
+    title: 'Quentin Cloned — Commercial Climax',
+    text: 'Your program can guard a password, steer a game character, or trigger an alert the instant a sensor crosses a threshold. Code does not become smart by doing more math. It becomes smart the moment it learns to choose!',
+    url: '/offline-voices/quentin-en-commercial.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'documentary',
+    title: '昆汀离线克隆 — 纪录片旁白',
+    text: '2026年7月，在阳光洒落的槟城教室里，17位三阶班学生拿起了画笔与电脑。',
+    url: '/offline-voices/quentin-zh-documentary.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'conversational',
+    title: '昆汀离线克隆 — 自然讲述',
+    text: '一行行纯净的 Python 程式码，他们写下温柔的约定：没有武器，纯素蔬食，以善为本。',
+    url: '/offline-voices/quentin-zh-conversational.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'news',
+    title: '昆汀离线克隆 — 资讯播报',
+    text: '在云海彼端，坐落着由金色程式码连接的四大圣域——派森尼亚。',
+    url: '/offline-voices/quentin-zh-news.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'storyteller',
+    title: '昆汀离线克隆 — 有声书讲述',
+    text: '然而在幽暗遗迹里，孤独的 Vex 解开了安全锁，唤醒魔王 Malcode，也触动了十七道流星召唤。',
+    url: '/offline-voices/quentin-zh-storyteller.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'calm',
+    title: '昆汀离线克隆 — 舒缓温和',
+    text: '发光的莲花花瓣温柔接住大家，凯英雄、小火与露米娜长老在派森尼亚草原迎接十七位守护者。',
+    url: '/offline-voices/quentin-zh-calm.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'commercial',
+    title: '昆汀离线克隆 — 燃情高潮',
+    text: '地平线彼端，四大圣域升起耀眼的法典信号。十七支画笔，四大圣域，他们的冒险才正要展开！',
+    url: '/offline-voices/quentin-zh-commercial.wav',
+  },
+];
+
+export function getOfflineClipsForVoice(
+  voiceId: OfflineBundledVoiceId = 'OfflineFemale'
+): OfflineStyleClip[] {
+  if (voiceId === 'OfflineQuentin') return OFFLINE_QUENTIN_CLIPS;
+  return voiceId === 'OfflineMale' ? OFFLINE_MALE_CLIPS : OFFLINE_FEMALE_CLIPS;
+}
+
 export function getOfflineStyleClip(
   language: LanguageCode,
-  styleId: NarratorStyleId
+  styleId: NarratorStyleId,
+  voiceId: OfflineBundledVoiceId = 'OfflineFemale'
 ): OfflineStyleClip {
+  const clips = getOfflineClipsForVoice(voiceId);
   return (
-    OFFLINE_FEMALE_CLIPS.find((c) => c.language === language && c.styleId === styleId) ??
-    OFFLINE_FEMALE_CLIPS[0]
+    clips.find((c) => c.language === language && c.styleId === styleId) ??
+    clips[0]
   );
 }
 
 export function findMatchingOfflineStyleClip(
   text: string,
   language: LanguageCode,
-  styleId: NarratorStyleId
+  styleId: NarratorStyleId,
+  voiceId: OfflineBundledVoiceId = 'OfflineFemale'
 ): OfflineStyleClip | null {
   const normalized = stripExpressionTags(text).trim();
-  const clip = getOfflineStyleClip(language, styleId);
+  const clip = getOfflineStyleClip(language, styleId, voiceId);
   if (normalized === clip.text.trim()) {
     return clip;
   }
@@ -124,12 +325,19 @@ export function findMatchingOfflineStyleClip(
 
 export async function loadOfflineStyleWavBytes(
   language: LanguageCode,
-  styleId: NarratorStyleId
+  styleId: NarratorStyleId,
+  voiceId: OfflineBundledVoiceId = 'OfflineFemale'
 ): Promise<Uint8Array> {
-  const clip = getOfflineStyleClip(language, styleId);
+  const clip = getOfflineStyleClip(language, styleId, voiceId);
   const res = await fetch(clip.url);
   if (!res.ok) {
-    throw new Error('Could not load bundled offline female voice clip.');
+    const label =
+      voiceId === 'OfflineQuentin'
+        ? 'Quentin cloned'
+        : voiceId === 'OfflineMale'
+          ? 'offline male'
+          : 'offline female';
+    throw new Error(`Could not load bundled ${label} voice clip.`);
   }
   const buf = await res.arrayBuffer();
   return new Uint8Array(buf);
@@ -162,8 +370,31 @@ const PREFERRED_ZH_FEMALE_PATTERNS = [
   /female/i,
 ];
 
-export function selectWarmFemaleBrowserVoice(
-  language: LanguageCode
+const PREFERRED_EN_MALE_PATTERNS = [
+  /alex/i,
+  /daniel/i,
+  /aaron/i,
+  /guy/i,
+  /david/i,
+  /ryan/i,
+  /mark/i,
+  /matthew/i,
+  /google uk english male/i,
+  /male/i,
+];
+
+const PREFERRED_ZH_MALE_PATTERNS = [
+  /yunxi/i,
+  /yunjian/i,
+  /yunyang/i,
+  /kangkang/i,
+  /sinji/i,
+  /male/i,
+];
+
+export function selectOfflineBrowserVoice(
+  language: LanguageCode,
+  gender: 'Female' | 'Male' = 'Female'
 ): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
@@ -173,9 +404,15 @@ export function selectWarmFemaleBrowserVoice(
   const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
   const pool = langVoices.length > 0 ? langVoices : voices;
   const patterns =
-    language === 'zh' ? PREFERRED_ZH_FEMALE_PATTERNS : PREFERRED_EN_FEMALE_PATTERNS;
+    gender === 'Male'
+      ? language === 'zh'
+        ? PREFERRED_ZH_MALE_PATTERNS
+        : PREFERRED_EN_MALE_PATTERNS
+      : language === 'zh'
+        ? PREFERRED_ZH_FEMALE_PATTERNS
+        : PREFERRED_EN_FEMALE_PATTERNS;
 
-  // Prefer local/offline voices matching a warm female voice name
+  // Prefer local/offline voices matching the requested timbre & gender
   for (const pattern of patterns) {
     const localHit = pool.find((v) => v.localService && pattern.test(v.name));
     if (localHit) return localHit;
@@ -186,6 +423,18 @@ export function selectWarmFemaleBrowserVoice(
   }
 
   return pool.find((v) => v.localService) ?? pool[0] ?? null;
+}
+
+export function selectWarmFemaleBrowserVoice(
+  language: LanguageCode
+): SpeechSynthesisVoice | null {
+  return selectOfflineBrowserVoice(language, 'Female');
+}
+
+export function selectBrightMaleBrowserVoice(
+  language: LanguageCode
+): SpeechSynthesisVoice | null {
+  return selectOfflineBrowserVoice(language, 'Male');
 }
 
 export function isOfflineSpeechSynthesisSupported(): boolean {
@@ -206,6 +455,7 @@ export function speakOfflineScript(params: {
   styleId: NarratorStyleId;
   speed: number;
   pitchSemitones: number;
+  gender?: 'Female' | 'Male';
   onSegmentStart?: (index: number, total: number) => void;
   onComplete?: () => void;
   onError?: (message: string) => void;
@@ -230,7 +480,8 @@ export function speakOfflineScript(params: {
   window.speechSynthesis.cancel();
   let cancelled = false;
   let timerId: number | null = null;
-  const voice = selectWarmFemaleBrowserVoice(params.language);
+  const targetGender = params.gender ?? 'Female';
+  const voice = selectOfflineBrowserVoice(params.language, targetGender);
 
   const speakIndex = (idx: number) => {
     if (cancelled) return;
@@ -247,8 +498,14 @@ export function speakOfflineScript(params: {
       const utterance = new SpeechSynthesisUtterance(seg.text);
       utterance.lang = params.language === 'zh' ? 'zh-CN' : 'en-US';
       if (voice) utterance.voice = voice;
-      utterance.rate = seg.rate;
-      utterance.pitch = seg.pitch;
+      utterance.rate =
+        targetGender === 'Male'
+          ? Math.max(0.5, Math.min(2.0, Number((seg.rate * 1.03).toFixed(2))))
+          : seg.rate;
+      utterance.pitch =
+        targetGender === 'Male'
+          ? Math.max(0.5, Math.min(2.0, Number((seg.pitch * 1.02).toFixed(2))))
+          : seg.pitch;
       utterance.volume = seg.volume;
 
       utterance.onend = () => {

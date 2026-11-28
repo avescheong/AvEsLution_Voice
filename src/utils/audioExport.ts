@@ -1,5 +1,16 @@
-import type { ExportFormat, LanguageCode, ProjectWithAudio } from '../types/audio';
-import { decodeWav, encodeMp3, encodeWav, processSpeedAndPitch } from './audioProcessing';
+import type {
+  ExportFormat,
+  LanguageCode,
+  MasteringPresetId,
+  ProjectWithAudio,
+} from '../types/audio';
+import {
+  applyVocalMastering,
+  decodeWav,
+  encodeMp3,
+  encodeWav,
+  processSpeedAndPitch,
+} from './audioProcessing';
 import {
   buildExportFilename,
   buildSrtSubtitles,
@@ -17,15 +28,17 @@ export interface RenderedAudioAsset {
 export function renderProcessedWav(
   sourceWavBytes: Uint8Array,
   speed: number,
-  pitchSemitones: number
+  pitchSemitones: number,
+  masteringPreset: MasteringPresetId = 'raw'
 ): { wavBytes: Uint8Array; samples: Float32Array; sampleRate: number; durationSec: number } {
   const decoded = decodeWav(sourceWavBytes);
-  const processed = processSpeedAndPitch(
+  const spedPitched = processSpeedAndPitch(
     decoded.samples,
     decoded.sampleRate,
     speed,
     pitchSemitones
   );
+  const processed = applyVocalMastering(spedPitched, decoded.sampleRate, masteringPreset);
   const wavBytes = encodeWav(processed, decoded.sampleRate);
   return {
     wavBytes,
@@ -40,11 +53,17 @@ export function buildExportBlob(
   format: ExportFormat,
   speedOverride?: number,
   pitchOverride?: number,
-  mp3BitrateKbps: Mp3BitrateKbps = 128
+  mp3BitrateKbps: Mp3BitrateKbps = 128,
+  masteringPreset: MasteringPresetId = 'studio'
 ): { blob: Blob; filename: string; mimeType: string; byteSize: number } {
   const speed = speedOverride ?? project.speed;
   const pitch = pitchOverride ?? project.pitchSemitones;
-  const { samples, sampleRate, wavBytes } = renderProcessedWav(project.wavBytes, speed, pitch);
+  const { samples, sampleRate, wavBytes } = renderProcessedWav(
+    project.wavBytes,
+    speed,
+    pitch,
+    masteringPreset
+  );
 
   const filename = buildExportFilename(project.title, format, project.language);
   if (format === 'mp3') {
@@ -81,14 +100,16 @@ export async function shareOrDownloadAudio(
   format: ExportFormat,
   speedOverride?: number,
   pitchOverride?: number,
-  mp3BitrateKbps: Mp3BitrateKbps = 128
+  mp3BitrateKbps: Mp3BitrateKbps = 128,
+  masteringPreset: MasteringPresetId = 'studio'
 ): Promise<'shared' | 'downloaded'> {
   const { blob, filename, mimeType } = buildExportBlob(
     project,
     format,
     speedOverride,
     pitchOverride,
-    mp3BitrateKbps
+    mp3BitrateKbps,
+    masteringPreset
   );
 
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {

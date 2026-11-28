@@ -4,6 +4,7 @@ import { ProjectsDashboard } from './components/ProjectsDashboard';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { StudioView } from './components/StudioView';
+import { VoiceClonerModal } from './components/VoiceClonerModal';
 import { VoiceRecorderPanel } from './components/VoiceRecorderPanel';
 import { VoicesDirectory } from './components/VoicesDirectory';
 import {
@@ -11,6 +12,7 @@ import {
   type AppTab,
   type ExportFormat,
   type LanguageCode,
+  type MasteringPresetId,
   type NarratorStyleId,
   type ProjectWithAudio,
   type VoiceName,
@@ -30,6 +32,7 @@ import {
 import type { AutoTagIntensity } from './utils/expressionTags';
 import {
   findMatchingOfflineStyleClip,
+  isBundledOfflineVoice,
   loadOfflineStyleWavBytes,
 } from './utils/offlineTts';
 import {
@@ -52,6 +55,12 @@ import {
   type FontPresetId,
   type ThemePreferences,
 } from './utils/themeConfig';
+import {
+  deleteClonedVoice,
+  loadClonedVoices,
+  saveClonedVoice,
+  type ClonedVoiceRecord,
+} from './utils/voiceCloner';
 
 const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
 
@@ -70,7 +79,12 @@ export default function App() {
   const [customNote, setCustomNote] = useState('');
   const [speed, setSpeed] = useState<number>(1.0);
   const [pitchSemitones, setPitchSemitones] = useState<number>(0);
+  const [masteringPreset, setMasteringPreset] = useState<MasteringPresetId>('studio');
   const [preferredFormat, setPreferredFormat] = useState<ExportFormat>('mp3');
+
+  const [clonedVoices, setClonedVoices] = useState<ClonedVoiceRecord[]>([]);
+  const [activeClonedVoiceId, setActiveClonedVoiceId] = useState<string | null>(null);
+  const [isClonerOpen, setIsClonerOpen] = useState(false);
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [compareCandidateId, setCompareCandidateId] = useState<string | null>(null);
@@ -99,7 +113,11 @@ export default function App() {
   const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
   const [clientApiKey, setClientApiKey] = useState<string>(() => loadClientApiKey());
-  const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>(['OfflineFemale']);
+  const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>([
+    'OfflineQuentin',
+    'OfflineFemale',
+    'OfflineMale',
+  ]);
   const [preferOfflineArthur, setPreferOfflineArthur] = useState(true);
   const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
@@ -187,6 +205,47 @@ export default function App() {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    loadClonedVoices().then((loaded) => {
+      if (mounted) setClonedVoices(loaded);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleSaveClonedVoice = async (record: ClonedVoiceRecord) => {
+    await saveClonedVoice(record);
+    setClonedVoices((prev) => [record, ...prev.filter((c) => c.id !== record.id)]);
+    setActiveClonedVoiceId(record.id);
+    setVoiceName(record.baseStudioVoice);
+    setMasteringPreset(record.dna.recommendedMastering);
+    setPitchSemitones(record.dna.recommendedPitchShift);
+    setValidationError(null);
+    setGenerationError(null);
+    setActiveTab('studio');
+  };
+
+  const handleSelectClonedVoice = (id: string | null) => {
+    setActiveClonedVoiceId(id);
+    if (!id) return;
+    const match = clonedVoices.find((c) => c.id === id);
+    if (match) {
+      setVoiceName(match.baseStudioVoice);
+      setMasteringPreset(match.dna.recommendedMastering);
+      setPitchSemitones(match.dna.recommendedPitchShift);
+    }
+  };
+
+  const handleDeleteClonedVoice = async (id: string) => {
+    setClonedVoices((prev) => prev.filter((c) => c.id !== id));
+    if (activeClonedVoiceId === id) {
+      setActiveClonedVoiceId(null);
+    }
+    await deleteClonedVoice(id);
+  };
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? null,
@@ -406,54 +465,106 @@ export default function App() {
         title.trim() ||
         trimmed.slice(0, 36).trim() + (trimmed.length > 36 ? '...' : '');
 
-      // 100% Offline Clara (Warm, Articulate, Balanced Midrange Female EN/ZH)
-      if (voiceName === 'OfflineFemale') {
-        const matchedClip = findMatchingOfflineStyleClip(trimmed, language, styleId);
-        let wavBytes: Uint8Array;
-        let durationSec: number;
-        let sampleRate: number;
-        let waveformPeaks: number[];
-        let offlineSpeechOnly = false;
+      const activeClone = activeClonedVoiceId
+        ? clonedVoices.find((c) => c.id === activeClonedVoiceId) ?? null
+        : null;
 
-        if (matchedClip) {
-          wavBytes = await loadOfflineStyleWavBytes(language, styleId);
-          const decoded = decodeWav(wavBytes);
-          durationSec = decoded.durationSec;
-          sampleRate = decoded.sampleRate;
-          waveformPeaks = computeWaveformPeaks(decoded.samples, 56);
-        } else {
-          const stats = analyzeScript(trimmed, language, speed);
-          const estDur = Math.max(2, stats.estimatedDurationSec);
-          const placeholder = generateSeedDemoWav(language === 'zh' ? 'zh-story' : 'en-doc');
-          wavBytes = placeholder.wavBytes;
-          durationSec = estDur;
-          sampleRate = placeholder.sampleRate;
-          waveformPeaks = placeholder.waveformPeaks;
-          offlineSpeechOnly = true;
+      // Smart Hybrid Routing for Bundled Offline Voices (Quentin, Clara, Miles):
+      // 1) Bundled style scripts run 100% offline with 0 API calls and full MP3/WAV export.
+      // 2) Custom scripts use real Gemini 3.8 Flash TTS with the voice's rich human persona when an API key is active,
+      //    falling back to local offline SpeechSynthesis only when no API key is configured.
+      if (!activeClone && isBundledOfflineVoice(voiceName)) {
+        const matchedClip = findMatchingOfflineStyleClip(
+          trimmed,
+          language,
+          styleId,
+          voiceName
+        );
+        if (matchedClip || !hasApiKey) {
+          let wavBytes: Uint8Array;
+          let durationSec: number;
+          let sampleRate: number;
+          let waveformPeaks: number[];
+          let offlineSpeechOnly = false;
+
+          if (matchedClip) {
+            wavBytes = await loadOfflineStyleWavBytes(language, styleId, voiceName);
+            const decoded = decodeWav(wavBytes);
+            durationSec = decoded.durationSec;
+            sampleRate = decoded.sampleRate;
+            waveformPeaks = computeWaveformPeaks(decoded.samples, 56);
+          } else {
+            const stats = analyzeScript(trimmed, language, speed);
+            const estDur = Math.max(2, stats.estimatedDurationSec);
+            const placeholder = generateSeedDemoWav(language === 'zh' ? 'zh-story' : 'en-doc');
+            wavBytes = placeholder.wavBytes;
+            durationSec = estDur;
+            sampleRate = placeholder.sampleRate;
+            waveformPeaks = placeholder.waveformPeaks;
+            offlineSpeechOnly = true;
+          }
+
+          const newProject: ProjectWithAudio = {
+            id: `offline-${now}-${Math.random().toString(36).slice(2, 7)}`,
+            title: computedTitle,
+            text: trimmed,
+            language,
+            voiceName,
+            styleId,
+            customNote: customNote.trim() || undefined,
+            speed,
+            pitchSemitones,
+            preferredFormat,
+            source: 'generated',
+            durationSec,
+            sampleRate,
+            waveformPeaks,
+            favorite: false,
+            createdAt: now,
+            updatedAt: now,
+            offlineSpeechOnly,
+            wavBytes,
+          };
+
+          if (activeProjectId) {
+            setCompareCandidateId(activeProjectId);
+          }
+          await saveProject(newProject);
+          setProjects((prev) => [newProject, ...prev]);
+          setActiveProjectId(newProject.id);
+          if (!title.trim()) {
+            setTitle(computedTitle);
+          }
+          return;
         }
+      }
 
+      // Cloned voice offline fallback when no API key is present
+      if (activeClone && !hasApiKey) {
+        const stats = analyzeScript(trimmed, language, speed);
+        const estDur = Math.max(2, stats.estimatedDurationSec);
+        const placeholder = generateSeedDemoWav(language === 'zh' ? 'zh-story' : 'en-doc');
         const newProject: ProjectWithAudio = {
-          id: `offline-${now}-${Math.random().toString(36).slice(2, 7)}`,
+          id: `clone-offline-${now}-${Math.random().toString(36).slice(2, 7)}`,
           title: computedTitle,
           text: trimmed,
           language,
-          voiceName,
+          voiceName: activeClone.baseStudioVoice,
           styleId,
           customNote: customNote.trim() || undefined,
           speed,
           pitchSemitones,
           preferredFormat,
           source: 'generated',
-          durationSec,
-          sampleRate,
-          waveformPeaks,
+          durationSec: estDur,
+          sampleRate: placeholder.sampleRate,
+          waveformPeaks: placeholder.waveformPeaks,
           favorite: false,
           createdAt: now,
           updatedAt: now,
-          offlineSpeechOnly,
-          wavBytes,
+          offlineSpeechOnly: true,
+          wavBytes: placeholder.wavBytes,
         };
-
         if (activeProjectId) {
           setCompareCandidateId(activeProjectId);
         }
@@ -466,8 +577,16 @@ export default function App() {
         return;
       }
 
+      const targetVoiceName: VoiceName = activeClone ? activeClone.baseStudioVoice : voiceName;
+      const customPersona = activeClone
+        ? language === 'zh'
+          ? activeClone.dna.directorPersonaZh
+          : activeClone.dna.directorPersonaEn
+        : undefined;
+
       const useOfflineArthur =
-        voiceName === 'ElderMan' &&
+        !activeClone &&
+        targetVoiceName === 'ElderMan' &&
         offlineVoices.includes('ElderMan') &&
         (!hasApiKey || preferOfflineArthur);
 
@@ -477,9 +596,10 @@ export default function App() {
         body: JSON.stringify({
           text: trimmed,
           language,
-          voiceName,
+          voiceName: targetVoiceName,
           styleId,
           customNote: customNote.trim() || undefined,
+          customPersona,
           preferOffline: useOfflineArthur,
         }),
       });
@@ -567,6 +687,7 @@ export default function App() {
     setText(project.text);
     setLanguage(project.language);
     setVoiceName(project.voiceName);
+    setActiveClonedVoiceId(null);
     setStyleId(project.styleId);
     setCustomNote(project.customNote ?? '');
     setSpeed(project.speed);
@@ -760,7 +881,15 @@ export default function App() {
               onUndoAutoTag={handleUndoAutoTag}
               onDismissAutoTagUndo={() => setLastAutoTagUndo(null)}
               voiceName={voiceName}
-              onVoiceChange={setVoiceName}
+              onVoiceChange={(nextVoice) => {
+                setActiveClonedVoiceId(null);
+                setVoiceName(nextVoice);
+              }}
+              clonedVoices={clonedVoices}
+              activeClonedVoiceId={activeClonedVoiceId}
+              onSelectClonedVoice={handleSelectClonedVoice}
+              onDeleteClonedVoice={(id) => void handleDeleteClonedVoice(id)}
+              onOpenCloner={() => setIsClonerOpen(true)}
               styleId={styleId}
               onStyleChange={setStyleId}
               customNote={customNote}
@@ -769,6 +898,8 @@ export default function App() {
               onSpeedChange={setSpeed}
               pitchSemitones={pitchSemitones}
               onPitchChange={setPitchSemitones}
+              masteringPreset={masteringPreset}
+              onMasteringPresetChange={setMasteringPreset}
               preferredFormat={preferredFormat}
               onFormatChange={setPreferredFormat}
               hasApiKey={hasApiKey}
@@ -777,6 +908,7 @@ export default function App() {
               preferOfflineArthur={preferOfflineArthur}
               onPreferOfflineArthurChange={setPreferOfflineArthur}
               onUseArthurOffline={() => {
+                setActiveClonedVoiceId(null);
                 setVoiceName('ElderMan');
                 setLanguage('en');
                 setPreferOfflineArthur(true);
@@ -798,6 +930,7 @@ export default function App() {
               onApplySample={(sample) => {
                 setTitle(sample.title);
                 setText(sample.text);
+                setActiveClonedVoiceId(null);
                 setVoiceName(sample.voiceName);
                 setStyleId(sample.styleId);
                 setValidationError(null);
@@ -838,7 +971,16 @@ export default function App() {
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
               offlineVoices={offlineVoices}
+              clonedVoices={clonedVoices}
+              activeClonedVoiceId={activeClonedVoiceId}
+              onOpenCloner={() => setIsClonerOpen(true)}
+              onUseClonedVoiceInStudio={(cloneId) => {
+                handleSelectClonedVoice(cloneId);
+                setActiveTab('studio');
+              }}
+              onDeleteClonedVoice={(cloneId) => void handleDeleteClonedVoice(cloneId)}
               onUseVoiceInStudio={(nextVoice, nextLang, nextStyle) => {
+                setActiveClonedVoiceId(null);
                 setVoiceName(nextVoice);
                 setLanguage(nextLang);
                 setStyleId(nextStyle);
@@ -870,6 +1012,12 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <VoiceClonerModal
+        isOpen={isClonerOpen}
+        onClose={() => setIsClonerOpen(false)}
+        onSaveClone={handleSaveClonedVoice}
+      />
     </div>
   );
 }
