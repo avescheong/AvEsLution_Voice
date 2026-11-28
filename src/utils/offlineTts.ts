@@ -1,0 +1,284 @@
+import type { LanguageCode, NarratorStyleId } from '../types/audio';
+import {
+  buildOfflineProsodySegments,
+  stripExpressionTags,
+} from './expressionTags';
+
+export interface OfflineStyleClip {
+  language: LanguageCode;
+  styleId: NarratorStyleId;
+  title: string;
+  text: string;
+  url: string;
+}
+
+export const OFFLINE_FEMALE_CLIPS: OfflineStyleClip[] = [
+  {
+    language: 'en',
+    styleId: 'documentary',
+    title: 'Clara Offline — Documentary',
+    text: 'Across quiet coastal valleys, light shifts slowly over ancient stone, revealing stories shaped by centuries of wind and tide.',
+    url: '/offline-voices/clara-en-documentary.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'conversational',
+    title: 'Clara Offline — Conversational',
+    text: 'Welcome back to AvESLuTion Voice. Grab a coffee, settle in, and let us turn your ideas into natural speech.',
+    url: '/offline-voices/clara-en-conversational.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'news',
+    title: 'Clara Offline — News Anchor',
+    text: 'Good evening. Today global audio creators are adopting bilingual voice studios to deliver faster, clearer daily briefings.',
+    url: '/offline-voices/clara-en-news.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'storyteller',
+    title: 'Clara Offline — Storyteller',
+    text: 'Just before midnight, the brass lantern flickered once, and a soft footstep echoed across the empty wooden bridge.',
+    url: '/offline-voices/clara-en-storyteller.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'calm',
+    title: 'Clara Offline — Calm & Meditative',
+    text: 'Take a slow, steady breath in. Let your shoulders relax, and allow the quiet rhythm of the room to ground you.',
+    url: '/offline-voices/clara-en-calm.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'commercial',
+    title: 'Clara Offline — Commercial',
+    text: 'Meet AvESLuTion Voice! Craft crisp English and Chinese voiceovers in seconds, with expressive pacing ready to share anywhere.',
+    url: '/offline-voices/clara-en-commercial.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'documentary',
+    title: '克莱拉离线女声 — 纪录片旁白',
+    text: '清晨的薄雾掠过古老的石桥，流水静静流淌，见证着这座水乡数百年来的岁月变迁。',
+    url: '/offline-voices/clara-zh-documentary.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'conversational',
+    title: '克莱拉离线女声 — 自然对话',
+    text: '欢迎回到 AvESLuTion Voice，放轻松，让我们一起把你的文字变成温暖自然的语音作品。',
+    url: '/offline-voices/clara-zh-conversational.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'news',
+    title: '克莱拉离线女声 — 新闻播报',
+    text: '各位观众晚上好。今天我们来关注双语语音创作工具如何帮助内容团队更高效地完成日常播报。',
+    url: '/offline-voices/clara-zh-news.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'storyteller',
+    title: '克莱拉离线女声 — 有声书讲述',
+    text: '午夜将至，檐下的铜灯轻轻摇曳，远处木桥上传来一阵轻柔而神秘的脚步声。',
+    url: '/offline-voices/clara-zh-storyteller.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'calm',
+    title: '克莱拉离线女声 — 舒缓冥想',
+    text: '请轻轻闭上眼睛，慢慢吸气，放松双肩，让舒缓平稳的呼吸带你进入宁静的此刻。',
+    url: '/offline-voices/clara-zh-calm.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'commercial',
+    title: '克莱拉离线女声 — 广告解说',
+    text: '全新 AvESLuTion Voice 语音工作室！中英双语自然发声，几秒即可导出清晰音频，立即开启创作！',
+    url: '/offline-voices/clara-zh-commercial.wav',
+  },
+];
+
+export function getOfflineStyleClip(
+  language: LanguageCode,
+  styleId: NarratorStyleId
+): OfflineStyleClip {
+  return (
+    OFFLINE_FEMALE_CLIPS.find((c) => c.language === language && c.styleId === styleId) ??
+    OFFLINE_FEMALE_CLIPS[0]
+  );
+}
+
+export function findMatchingOfflineStyleClip(
+  text: string,
+  language: LanguageCode,
+  styleId: NarratorStyleId
+): OfflineStyleClip | null {
+  const normalized = stripExpressionTags(text).trim();
+  const clip = getOfflineStyleClip(language, styleId);
+  if (normalized === clip.text.trim()) {
+    return clip;
+  }
+  return null;
+}
+
+export async function loadOfflineStyleWavBytes(
+  language: LanguageCode,
+  styleId: NarratorStyleId
+): Promise<Uint8Array> {
+  const clip = getOfflineStyleClip(language, styleId);
+  const res = await fetch(clip.url);
+  if (!res.ok) {
+    throw new Error('Could not load bundled offline female voice clip.');
+  }
+  const buf = await res.arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+const PREFERRED_EN_FEMALE_PATTERNS = [
+  /samantha/i,
+  /ava/i,
+  /aria/i,
+  /jenny/i,
+  /allison/i,
+  /victoria/i,
+  /karen/i,
+  /moira/i,
+  /zira/i,
+  /google us english/i,
+  /female/i,
+];
+
+const PREFERRED_ZH_FEMALE_PATTERNS = [
+  /tingting/i,
+  /xiaoxiao/i,
+  /xiaoyi/i,
+  /meijia/i,
+  /yaoyao/i,
+  /huihui/i,
+  /yating/i,
+  /google 普通话/i,
+  /mandarin/i,
+  /female/i,
+];
+
+export function selectWarmFemaleBrowserVoice(
+  language: LanguageCode
+): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+
+  const langPrefix = language === 'zh' ? 'zh' : 'en';
+  const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+  const pool = langVoices.length > 0 ? langVoices : voices;
+  const patterns =
+    language === 'zh' ? PREFERRED_ZH_FEMALE_PATTERNS : PREFERRED_EN_FEMALE_PATTERNS;
+
+  // Prefer local/offline voices matching a warm female voice name
+  for (const pattern of patterns) {
+    const localHit = pool.find((v) => v.localService && pattern.test(v.name));
+    if (localHit) return localHit;
+  }
+  for (const pattern of patterns) {
+    const anyHit = pool.find((v) => pattern.test(v.name));
+    if (anyHit) return anyHit;
+  }
+
+  return pool.find((v) => v.localService) ?? pool[0] ?? null;
+}
+
+export function isOfflineSpeechSynthesisSupported(): boolean {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+export interface OfflineSpeechRunHandle {
+  stop: () => void;
+}
+
+/**
+ * Speaks a custom English or Chinese script 100% offline using the browser's local SpeechSynthesis engine,
+ * honoring narrator style curves and inline [tag] expressive cues.
+ */
+export function speakOfflineScript(params: {
+  text: string;
+  language: LanguageCode;
+  styleId: NarratorStyleId;
+  speed: number;
+  pitchSemitones: number;
+  onSegmentStart?: (index: number, total: number) => void;
+  onComplete?: () => void;
+  onError?: (message: string) => void;
+}): OfflineSpeechRunHandle {
+  if (!isOfflineSpeechSynthesisSupported()) {
+    params.onError?.('Offline local speech synthesis is not supported in this browser.');
+    return { stop: () => {} };
+  }
+
+  const segments = buildOfflineProsodySegments({
+    text: params.text,
+    styleId: params.styleId,
+    speed: params.speed,
+    pitchSemitones: params.pitchSemitones,
+  });
+
+  if (segments.length === 0) {
+    params.onComplete?.();
+    return { stop: () => {} };
+  }
+
+  window.speechSynthesis.cancel();
+  let cancelled = false;
+  let timerId: number | null = null;
+  const voice = selectWarmFemaleBrowserVoice(params.language);
+
+  const speakIndex = (idx: number) => {
+    if (cancelled) return;
+    if (idx >= segments.length) {
+      params.onComplete?.();
+      return;
+    }
+
+    const seg = segments[idx];
+    const startUtterance = () => {
+      if (cancelled) return;
+      params.onSegmentStart?.(idx, segments.length);
+
+      const utterance = new SpeechSynthesisUtterance(seg.text);
+      utterance.lang = params.language === 'zh' ? 'zh-CN' : 'en-US';
+      if (voice) utterance.voice = voice;
+      utterance.rate = seg.rate;
+      utterance.pitch = seg.pitch;
+      utterance.volume = seg.volume;
+
+      utterance.onend = () => {
+        if (!cancelled) speakIndex(idx + 1);
+      };
+      utterance.onerror = (ev) => {
+        if (cancelled) return;
+        if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+        params.onError?.('Offline voice playback was interrupted.');
+      };
+      window.speechSynthesis.speak(utterance);
+    };
+
+    if (seg.pauseBeforeMs > 0) {
+      timerId = window.setTimeout(startUtterance, seg.pauseBeforeMs);
+    } else {
+      startUtterance();
+    }
+  };
+
+  speakIndex(0);
+
+  return {
+    stop: () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      window.speechSynthesis.cancel();
+    },
+  };
+}

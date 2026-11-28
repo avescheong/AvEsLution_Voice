@@ -305,3 +305,31 @@ test('buildSrtSubtitles formats valid SRT cues with optional speaker labels', ()
   assert.ok(srt.includes('1\n00:00:00,000 --> 00:00:02,500\n[Kore] Welcome back.'));
   assert.ok(srt.includes('2\n00:00:02,800 --> 00:00:05,100\n[Charon] Glad to be here.'));
 });
+
+test('inline expression tags do not inflate word counts, trigger false language mismatches, or leak into SRT', () => {
+  const stats = analyzeScript('[thoughtful] Hello world! [short pause] [chuckles] Ready now.', 'en', 1.0);
+  assert.equal(stats.wordCount, 4);
+
+  // Chinese script with English performance tags must stay Chinese (no false EN mismatch)
+  assert.equal(
+    detectScriptLanguage('[thoughtful] 欢迎回到语音工作室。[chuckles] 一起开始创作吧。', 'zh'),
+    null
+  );
+
+  const segments = splitScriptIntoTimedSegments('[whisper] First line. [excited] Second line!', 6);
+  assert.equal(segments.length, 2);
+  assert.equal(segments[0].text, 'First line.');
+  assert.equal(segments[1].text, 'Second line!');
+});
+
+test('Clara offline female voice profile is configured for warm bilingual narration', () => {
+  const clara = VOICE_PROFILES.find((v) => v.id === 'OfflineFemale');
+  assert.ok(clara, 'Expected OfflineFemale voice profile');
+  assert.equal(clara.name, 'Clara');
+  assert.equal(clara.isOffline, true);
+  assert.equal(clara.ageGroup, 'offline');
+  assert.ok(clara.timbre.toLowerCase().includes('warm'));
+  assert.equal(formatVoiceDisplayName('OfflineFemale', 'en'), 'Clara (Offline Female)');
+  assert.equal(formatVoiceDisplayName('OfflineFemale', 'zh'), 'Clara · 离线女声');
+});
+

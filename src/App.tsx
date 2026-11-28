@@ -25,8 +25,15 @@ import {
   base64ToUint8Array,
   computeWaveformPeaks,
   decodeWav,
+  generateSeedDemoWav,
 } from './utils/audioProcessing';
+import type { AutoTagIntensity } from './utils/expressionTags';
 import {
+  findMatchingOfflineStyleClip,
+  loadOfflineStyleWavBytes,
+} from './utils/offlineTts';
+import {
+  analyzeScript,
   resolveTranslationDirection,
   shouldAutoTranslateOnSwitch,
   summarizeProjects,
@@ -85,11 +92,14 @@ export default function App() {
     title: string;
     language: LanguageCode;
   } | null>(null);
+  const [isAutoTagging, setIsAutoTagging] = useState(false);
+  const [autoTagError, setAutoTagError] = useState<string | null>(null);
+  const [lastAutoTagUndo, setLastAutoTagUndo] = useState<string | null>(null);
 
   const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
   const [clientApiKey, setClientApiKey] = useState<string>(() => loadClientApiKey());
-  const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>([]);
+  const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>(['OfflineFemale']);
   const [preferOfflineArthur, setPreferOfflineArthur] = useState(true);
   const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
@@ -195,6 +205,8 @@ export default function App() {
     setGenerationError(null);
     setTranslationError(null);
     setLastTranslationUndo(null);
+    setAutoTagError(null);
+    setLastAutoTagUndo(null);
     setActiveProjectId(null);
     setActiveTab('studio');
   };
@@ -284,6 +296,60 @@ export default function App() {
     setTranslationError(null);
   };
 
+  const handleAutoTag = async (intensity: AutoTagIntensity) => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setValidationError(
+        language === 'zh'
+          ? '请先输入文稿，再使用自动标注语气功能。'
+          : 'Please enter a script before running Auto-tag.'
+      );
+      return;
+    }
+
+    const previousText = text;
+    setValidationError(null);
+    setAutoTagError(null);
+    setIsAutoTagging(true);
+
+    try {
+      const response = await fetch('/api/autotag', {
+        method: 'POST',
+        headers: buildJsonApiHeaders(clientApiKey),
+        body: JSON.stringify({
+          text: trimmed,
+          language,
+          styleId,
+          intensity,
+        }),
+      });
+      const payload = (await response.json()) as {
+        taggedText?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.taggedText) {
+        throw new Error(payload.error || 'Auto-tag failed. Please try again.');
+      }
+      setLastAutoTagUndo(previousText);
+      setText(payload.taggedText);
+    } catch (err) {
+      setAutoTagError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to auto-tag script right now. Please try again.'
+      );
+    } finally {
+      setIsAutoTagging(false);
+    }
+  };
+
+  const handleUndoAutoTag = () => {
+    if (lastAutoTagUndo === null) return;
+    setText(lastAutoTagUndo);
+    setLastAutoTagUndo(null);
+    setAutoTagError(null);
+  };
+
   const handleLanguageChange = (nextLang: LanguageCode) => {
     if (nextLang === language || isTranslating) return;
     setValidationError(null);
@@ -335,6 +401,71 @@ export default function App() {
     setIsGenerating(true);
 
     try {
+      const now = Date.now();
+      const computedTitle =
+        title.trim() ||
+        trimmed.slice(0, 36).trim() + (trimmed.length > 36 ? '...' : '');
+
+      // 100% Offline Clara (Warm, Articulate, Balanced Midrange Female EN/ZH)
+      if (voiceName === 'OfflineFemale') {
+        const matchedClip = findMatchingOfflineStyleClip(trimmed, language, styleId);
+        let wavBytes: Uint8Array;
+        let durationSec: number;
+        let sampleRate: number;
+        let waveformPeaks: number[];
+        let offlineSpeechOnly = false;
+
+        if (matchedClip) {
+          wavBytes = await loadOfflineStyleWavBytes(language, styleId);
+          const decoded = decodeWav(wavBytes);
+          durationSec = decoded.durationSec;
+          sampleRate = decoded.sampleRate;
+          waveformPeaks = computeWaveformPeaks(decoded.samples, 56);
+        } else {
+          const stats = analyzeScript(trimmed, language, speed);
+          const estDur = Math.max(2, stats.estimatedDurationSec);
+          const placeholder = generateSeedDemoWav(language === 'zh' ? 'zh-story' : 'en-doc');
+          wavBytes = placeholder.wavBytes;
+          durationSec = estDur;
+          sampleRate = placeholder.sampleRate;
+          waveformPeaks = placeholder.waveformPeaks;
+          offlineSpeechOnly = true;
+        }
+
+        const newProject: ProjectWithAudio = {
+          id: `offline-${now}-${Math.random().toString(36).slice(2, 7)}`,
+          title: computedTitle,
+          text: trimmed,
+          language,
+          voiceName,
+          styleId,
+          customNote: customNote.trim() || undefined,
+          speed,
+          pitchSemitones,
+          preferredFormat,
+          source: 'generated',
+          durationSec,
+          sampleRate,
+          waveformPeaks,
+          favorite: false,
+          createdAt: now,
+          updatedAt: now,
+          offlineSpeechOnly,
+          wavBytes,
+        };
+
+        if (activeProjectId) {
+          setCompareCandidateId(activeProjectId);
+        }
+        await saveProject(newProject);
+        setProjects((prev) => [newProject, ...prev]);
+        setActiveProjectId(newProject.id);
+        if (!title.trim()) {
+          setTitle(computedTitle);
+        }
+        return;
+      }
+
       const useOfflineArthur =
         voiceName === 'ElderMan' &&
         offlineVoices.includes('ElderMan') &&
@@ -367,10 +498,6 @@ export default function App() {
       const wavBytes = base64ToUint8Array(payload.audioBase64);
       const decoded = decodeWav(wavBytes);
       const waveformPeaks = computeWaveformPeaks(decoded.samples, 56);
-      const now = Date.now();
-      const computedTitle =
-        title.trim() ||
-        trimmed.slice(0, 36).trim() + (trimmed.length > 36 ? '...' : '');
 
       const newProject: ProjectWithAudio = {
         id: `tts-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -450,6 +577,8 @@ export default function App() {
     setGenerationError(null);
     setTranslationError(null);
     setLastTranslationUndo(null);
+    setAutoTagError(null);
+    setLastAutoTagUndo(null);
     setActiveTab('studio');
   };
 
@@ -612,6 +741,7 @@ export default function App() {
                 setText(val);
                 if (validationError) setValidationError(null);
                 if (translationError) setTranslationError(null);
+                if (autoTagError) setAutoTagError(null);
                 if (generationError) setGenerationError(null);
               }}
               language={language}
@@ -623,6 +753,12 @@ export default function App() {
               canUndoTranslation={lastTranslationUndo !== null}
               onTranslateScript={(target, source) => void handleTranslateScript(target, source)}
               onUndoTranslation={handleUndoTranslation}
+              isAutoTagging={isAutoTagging}
+              autoTagError={autoTagError}
+              canUndoAutoTag={lastAutoTagUndo !== null}
+              onAutoTag={(intensity) => void handleAutoTag(intensity)}
+              onUndoAutoTag={handleUndoAutoTag}
+              onDismissAutoTagUndo={() => setLastAutoTagUndo(null)}
               voiceName={voiceName}
               onVoiceChange={setVoiceName}
               styleId={styleId}
@@ -668,6 +804,7 @@ export default function App() {
                 setTranslationError(null);
                 setGenerationError(null);
                 setLastTranslationUndo(null);
+                setLastAutoTagUndo(null);
               }}
             />
           )}

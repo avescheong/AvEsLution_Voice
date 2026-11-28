@@ -5,6 +5,7 @@ import {
   type LanguageCode,
   type ProjectSource,
 } from '../types/audio';
+import { stripExpressionTags } from './expressionTags';
 
 export type ProjectSortKey = 'newest' | 'oldest' | 'name' | 'duration';
 export type Mp3BitrateKbps = 128 | 192 | 256;
@@ -43,6 +44,7 @@ export function analyzeScript(
   speed = 1.0
 ): ScriptStats {
   const trimmed = text.trim();
+  const spokenText = stripExpressionTags(trimmed);
   const clampedSpeed = Math.max(0.5, Math.min(2.0, speed));
 
   if (!trimmed) {
@@ -61,10 +63,10 @@ export function analyzeScript(
     };
   }
 
-  const cjkMatches = trimmed.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? [];
-  const latinWords = trimmed.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? [];
+  const cjkMatches = spokenText.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? [];
+  const latinWords = spokenText.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? [];
 
-  const sentences = splitRawSentences(trimmed);
+  const sentences = splitRawSentences(spokenText);
   const cjkCount = cjkMatches.length;
   const latinCount = latinWords.length;
   const totalWords = latinCount + cjkCount;
@@ -107,7 +109,7 @@ export function detectScriptLanguage(
   text: string,
   currentLanguage: LanguageCode
 ): LanguageCode | null {
-  const trimmed = text.trim();
+  const trimmed = stripExpressionTags(text).trim();
   if (trimmed.length < 6) return null;
 
   const cjkCount = (trimmed.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) ?? []).length;
@@ -288,7 +290,7 @@ export function splitScriptIntoTimedSegments(
   text: string,
   durationSec: number
 ): TimedScriptSegment[] {
-  const sentences = splitRawSentences(text);
+  const sentences = splitRawSentences(stripExpressionTags(text));
   if (sentences.length === 0 || durationSec <= 0) return [];
 
   const weights = sentences.map((s) => {

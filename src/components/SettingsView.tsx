@@ -335,19 +335,16 @@ export function SettingsView({
           <div>
             <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
             <span className="text-slate-600">
+              Clara (Offline Female · Warm, Articulate, Balanced Midrange — EN &amp; ZH, All 6 Styles)
               {offlineVoices.includes('ElderMan')
-                ? 'Arthur (Old Man · Aged Baritone) — F5-TTS Voice Clone Ready (EN & ZH)'
-                : 'Not installed in offline_voices/arthur'}
+                ? ' · Arthur (Old Man · Aged Baritone)'
+                : ''}
             </span>
           </div>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-              offlineVoices.includes('ElderMan')
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : 'bg-slate-100 text-slate-600'
-            }`}
-          >
-            {offlineVoices.includes('ElderMan') ? 'Arthur Offline Ready' : 'Not Installed'}
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            {offlineVoices.includes('ElderMan')
+              ? 'Clara & Arthur Offline Ready'
+              : 'Clara Offline Ready (12 Styles)'}
           </span>
         </div>
       </section>

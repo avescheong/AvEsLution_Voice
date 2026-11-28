@@ -25,6 +25,7 @@ import {
   triggerBrowserDownload,
 } from '../utils/audioExport';
 import { computeWaveformPeaks } from '../utils/audioProcessing';
+import { speakOfflineScript, type OfflineSpeechRunHandle } from '../utils/offlineTts';
 import {
   estimateExportBytes,
   findActiveSegmentIndex,
@@ -68,6 +69,7 @@ export function WaveformPlayer({
   onSynthesizeDemo,
 }: WaveformPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const offlineSpeechRef = useRef<OfflineSpeechRunHandle | null>(null);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
   const pendingSeekRef = useRef<{
     time?: number;
@@ -113,6 +115,7 @@ export function WaveformPlayer({
   const activeTake = effectiveSlot === 'B' && takeB ? takeB : project;
   const activeSpeed = effectiveSlot === 'A' ? speed : activeTake.speed;
   const activePitch = effectiveSlot === 'A' ? pitchSemitones : activeTake.pitchSemitones;
+  const isOfflineSpeechOnly = Boolean(activeTake.offlineSpeechOnly);
 
   // Debounce DSP re-rendering so dragging speed/pitch sliders runs smoothly at 60fps
   const [dspSpeed, setDspSpeed] = useState(activeSpeed);
@@ -241,6 +244,8 @@ export function WaveformPlayer({
     }
 
     return () => {
+      offlineSpeechRef.current?.stop();
+      offlineSpeechRef.current = null;
       URL.revokeObjectURL(objectUrl);
     };
   }, [objectUrl, processed.durationSec, activeTake.id]);
@@ -257,7 +262,47 @@ export function WaveformPlayer({
     setActiveSlot(nextSlot);
   };
 
+  const startOfflineSpeech = (startText?: string) => {
+    offlineSpeechRef.current?.stop();
+    setExportStatus(null);
+    setIsPlaying(true);
+    const totalDur = Math.max(1, duration);
+    offlineSpeechRef.current = speakOfflineScript({
+      text: startText ?? activeTake.text,
+      language: activeTake.language,
+      styleId: activeTake.styleId,
+      speed: activeSpeed,
+      pitchSemitones: activePitch,
+      onSegmentStart: (idx, total) => {
+        const ratio = total > 0 ? idx / total : 0;
+        setCurrentTime(Number((ratio * totalDur).toFixed(2)));
+      },
+      onComplete: () => {
+        setIsPlaying(false);
+        setCurrentTime(totalDur);
+        offlineSpeechRef.current = null;
+      },
+      onError: (msg) => {
+        setIsPlaying(false);
+        setExportStatus(msg);
+        offlineSpeechRef.current = null;
+      },
+    });
+  };
+
   const togglePlayback = async () => {
+    if (isOfflineSpeechOnly) {
+      if (isPlaying) {
+        offlineSpeechRef.current?.stop();
+        offlineSpeechRef.current = null;
+        setIsPlaying(false);
+      } else {
+        setCurrentTime(0);
+        startOfflineSpeech();
+      }
+      return;
+    }
+
     const el = audioRef.current;
     if (!el) return;
     if (isPlaying) {
@@ -274,6 +319,16 @@ export function WaveformPlayer({
   };
 
   const handleRestart = () => {
+    if (isOfflineSpeechOnly) {
+      offlineSpeechRef.current?.stop();
+      offlineSpeechRef.current = null;
+      setCurrentTime(0);
+      if (isPlaying) {
+        startOfflineSpeech();
+      }
+      return;
+    }
+
     const el = audioRef.current;
     if (!el) return;
     el.currentTime = 0;
@@ -281,6 +336,18 @@ export function WaveformPlayer({
   };
 
   const handleSeekTime = async (targetSec: number, startPlaying = false) => {
+    if (isOfflineSpeechOnly) {
+      const clamped = Math.max(0, Math.min(duration, targetSec));
+      setCurrentTime(clamped);
+      if (startPlaying) {
+        const idx = findActiveSegmentIndex(segments, clamped);
+        const remaining =
+          idx >= 0 ? segments.slice(idx).map((s) => s.text).join(' ') : activeTake.text;
+        startOfflineSpeech(remaining);
+      }
+      return;
+    }
+
     const el = audioRef.current;
     if (!el || duration <= 0) return;
     const clamped = Math.max(0, Math.min(duration, targetSec));
@@ -478,6 +545,11 @@ export function WaveformPlayer({
             <span aria-hidden="true"> · </span>
             <span className="font-mono tabular-nums">{formatPitchLabel(activePitch)}</span>
           </p>
+          {isOfflineSpeechOnly && (
+            <p className="mt-2 text-[11px] text-emerald-800 bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+              Offline Local Speech Engine · Speaks custom EN/ZH scripts &amp; inline tags with zero internet. Load any of Clara&apos;s 12 bundled style samples for direct MP3/WAV file export.
+            </p>
+          )}
           {activeTake.isDemoSeed && onSynthesizeDemo && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
               <span>Reference tone for testing speed, pitch, scrubbing & MP3/WAV export.</span>
@@ -807,8 +879,13 @@ export function WaveformPlayer({
             <button
               type="button"
               onClick={() => handleExport('mp3')}
-              disabled={busyFormat !== null}
-              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              disabled={busyFormat !== null || isOfflineSpeechOnly}
+              title={
+                isOfflineSpeechOnly
+                  ? 'Load one of Clara’s 12 bundled style clips or use a studio voice for MP3 export'
+                  : undefined
+              }
+              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
                 preferredFormat === 'mp3'
                   ? 'bg-slate-900 text-white hover:bg-slate-800'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -825,8 +902,13 @@ export function WaveformPlayer({
             <button
               type="button"
               onClick={() => handleExport('wav')}
-              disabled={busyFormat !== null}
-              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+              disabled={busyFormat !== null || isOfflineSpeechOnly}
+              title={
+                isOfflineSpeechOnly
+                  ? 'Load one of Clara’s 12 bundled style clips or use a studio voice for WAV export'
+                  : undefined
+              }
+              className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
                 preferredFormat === 'wav'
                   ? 'bg-slate-900 text-white hover:bg-slate-800'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -853,8 +935,8 @@ export function WaveformPlayer({
             <button
               type="button"
               onClick={handleShare}
-              disabled={busyFormat !== null}
-              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              disabled={busyFormat !== null || isOfflineSpeechOnly}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Share</span>

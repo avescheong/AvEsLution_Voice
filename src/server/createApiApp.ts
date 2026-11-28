@@ -15,6 +15,14 @@ import {
 } from '../utils/brandLogo.ts';
 import { getAccentPreset, normalizeThemePreferences } from '../utils/themeConfig.ts';
 import {
+  buildTaggedSpeechParts,
+  EXPRESSION_TAGS,
+  hasExpressionTags,
+  stripExpressionTags,
+  type AutoTagIntensity,
+  type TaggedSpeechPart,
+} from '../utils/expressionTags.ts';
+import {
   getAvailableOfflineVoices,
   isArthurOfflineReady,
   synthesizeArthurOffline,
@@ -101,11 +109,39 @@ async function synthesizeWithRetry(params: {
   language: LanguageCode;
   apiVoiceName: ApiPrebuiltVoiceName;
   styleInstruction: string;
+  parts?: TaggedSpeechPart[];
   apiKey?: string | null;
 }): Promise<{ base64Audio: string; mimeType: string }> {
   const ai = getGeminiClient(params.apiKey);
   const maxAttempts = 2;
   let lastError: unknown = null;
+
+  const styledParts =
+    params.parts && params.parts.length > 0
+      ? params.parts
+      : [{ text: params.text, styleInstruction: params.styleInstruction }];
+
+  const buildRequestParts = (useMultiPart: boolean) => {
+    if (useMultiPart) {
+      return styledParts.map((seg) => ({
+        text: seg.text,
+        speechMetadata: {
+          style: seg.styleInstruction,
+        },
+      }));
+    }
+    const mergedText = styledParts.map((seg) => seg.text).join(' ');
+    return [
+      {
+        text: mergedText,
+        speechMetadata: {
+          style: params.styleInstruction,
+        },
+      },
+    ];
+  };
+
+  let useMultiPart = styledParts.length > 1;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -114,14 +150,7 @@ async function synthesizeWithRetry(params: {
         contents: [
           {
             role: 'user',
-            parts: [
-              {
-                text: params.text,
-                speechMetadata: {
-                  style: params.styleInstruction,
-                },
-              },
-            ],
+            parts: buildRequestParts(useMultiPart),
           },
         ],
         config: {
@@ -146,6 +175,10 @@ async function synthesizeWithRetry(params: {
     } catch (error) {
       lastError = error;
       const msg = error instanceof Error ? error.message : String(error);
+      if (useMultiPart && (msg.includes('400') || msg.includes('INVALID_ARGUMENT'))) {
+        useMultiPart = false;
+        continue;
+      }
       const isRetryable =
         msg.includes('503') ||
         msg.includes('500') ||
@@ -159,6 +192,94 @@ async function synthesizeWithRetry(params: {
   }
 
   throw lastError ?? new Error('Speech synthesis failed.');
+}
+
+async function autoTagWithRetry(params: {
+  text: string;
+  language: LanguageCode;
+  styleId: NarratorStyleId;
+  intensity: AutoTagIntensity;
+  apiKey?: string | null;
+}): Promise<{ taggedText: string }> {
+  const ai = getGeminiClient(params.apiKey);
+  const maxAttempts = 2;
+  let lastError: unknown = null;
+
+  const allowedTagList = EXPRESSION_TAGS.map((t) => `[${t.id}]`).join(', ');
+  const styleMeta = getNarratorStyle(params.styleId);
+  const intensityGuide =
+    params.intensity === 'subtle'
+      ? 'Use subtle restraint: insert 2 to 4 well-placed tags across the script.'
+      : params.intensity === 'expressive'
+        ? 'Use rich human actor expressiveness: insert 6 to 10 natural tags across emotional beats, turns, and pauses.'
+        : 'Use natural conversational balance: insert 4 to 7 organic tags at key emotional shifts and pauses.';
+
+  const systemInstruction = [
+    'You are an expert voice director who adds inline human performance tags to voiceover scripts so AI speech sounds naturally human.',
+    `Allowed inline tags ONLY: ${allowedTagList}. Never invent any other bracketed tags.`,
+    'CRITICAL RULES:',
+    '1. Preserve EVERY single word, number, Chinese character, brand name (such as AvESLuTion), and paragraph break from the input script verbatim. Do NOT translate, rewrite, summarize, or remove any original words.',
+    '2. Insert tags inline directly before the phrase or sentence they color, e.g. "[thoughtful] Why did the laptop freeze? [chuckles] Instead of copying..." or "[warm] 欢迎回到语音工作室，[short pause] 让我们一起开始吧。"',
+    `3. Narrator style context: ${styleMeta.label} (${styleMeta.description}).`,
+    `4. ${intensityGuide}`,
+    '5. Return ONLY valid JSON matching the schema with no extra commentary.',
+  ].join('\n');
+
+  const cleanInput = stripExpressionTags(params.text) || params.text.trim();
+  const langName = params.language === 'zh' ? 'Mandarin Chinese' : 'English';
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Add natural inline human performance tags to this ${langName} narration script:\n\n${cleanInput}`,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              taggedText: {
+                type: Type.STRING,
+                description:
+                  'The exact original script with allowed inline [tag] performance cues inserted.',
+              },
+            },
+            required: ['taggedText'],
+          },
+        },
+      });
+
+      const rawJson = (response.text ?? '').trim();
+      if (!rawJson) {
+        throw new Error('Auto-tag returned an empty response. Please try again.');
+      }
+
+      const parsed = JSON.parse(rawJson) as { taggedText?: string };
+      const taggedText =
+        typeof parsed.taggedText === 'string' ? parsed.taggedText.trim() : '';
+      if (!taggedText) {
+        throw new Error('Auto-tag produced empty text. Please try again.');
+      }
+
+      return { taggedText };
+    } catch (error) {
+      lastError = error;
+      const msg = error instanceof Error ? error.message : String(error);
+      const isRetryable =
+        msg.includes('503') ||
+        msg.includes('500') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('ECONNRESET');
+      if (!isRetryable || attempt === maxAttempts) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+
+  throw lastError ?? new Error('Auto-tag failed.');
 }
 
 async function translateWithRetry(params: {
@@ -180,7 +301,7 @@ async function translateWithRetry(params: {
   const systemInstruction = [
     `You are an expert voiceover script translator specializing in ${sourceLabel} to ${targetLabel} narration.`,
     'Translate the script so it sounds completely natural when read aloud by a human voice actor.',
-    'Preserve paragraph breaks, line breaks, ellipses or pause markers (... or ……), tone, and brand names (such as AvESLuTion).',
+    'Preserve paragraph breaks, line breaks, ellipses or pause markers (... or ……), inline expression tags in English square brackets (such as [thoughtful], [chuckles], [short pause], [whisper]), tone, and brand names (such as AvESLuTion).',
     'Return only valid JSON matching the requested schema with no commentary or explanations.',
   ].join(' ');
 
@@ -262,10 +383,14 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/status', (_req, res) => {
+    const serverOffline = getAvailableOfflineVoices();
+    const offlineVoices: VoiceName[] = Array.from(
+      new Set<VoiceName>(['OfflineFemale', ...serverOffline])
+    );
     res.json({
       status: 'ok',
       hasServerApiKey: isConfiguredKey(process.env.GEMINI_API_KEY),
-      offlineVoices: getAvailableOfflineVoices(),
+      offlineVoices,
     });
   });
 
@@ -419,6 +544,79 @@ export function createApiApp(): express.Express {
     }
   });
 
+  app.post('/api/autotag', async (req, res) => {
+    try {
+      const body = req.body as {
+        text?: unknown;
+        language?: unknown;
+        styleId?: unknown;
+        intensity?: unknown;
+      };
+
+      const rawText = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!rawText) {
+        res.status(400).json({ error: 'Please enter a script before running Auto-tag.' });
+        return;
+      }
+      if (rawText.length > 3500) {
+        res.status(400).json({
+          error: 'Script exceeds the 3,500 character limit for Auto-tag.',
+        });
+        return;
+      }
+
+      const language: LanguageCode =
+        typeof body.language === 'string' && ALLOWED_LANGUAGES.has(body.language as LanguageCode)
+          ? (body.language as LanguageCode)
+          : 'en';
+
+      const styleId: NarratorStyleId =
+        typeof body.styleId === 'string' && ALLOWED_STYLES.has(body.styleId as NarratorStyleId)
+          ? (body.styleId as NarratorStyleId)
+          : 'conversational';
+
+      const intensity: AutoTagIntensity =
+        body.intensity === 'subtle' ||
+        body.intensity === 'natural' ||
+        body.intensity === 'expressive'
+          ? body.intensity
+          : 'natural';
+
+      const { key: apiKey } = resolveApiKey(req);
+      const result = await autoTagWithRetry({
+        text: rawText,
+        language,
+        styleId,
+        intensity,
+        apiKey,
+      });
+
+      res.json({
+        taggedText: result.taggedText.slice(0, 3500),
+        intensity,
+        language,
+      });
+    } catch (error) {
+      const message = extractReadableError(error);
+      console.error('[Auto-tag Error]', message);
+
+      if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
+        res.status(403).json({
+          error:
+            'Invalid or unauthorized Gemini API key. Please check Workspace Settings > Gemini API Key.',
+        });
+        return;
+      }
+      if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
+        res.status(429).json({
+          error: 'Rate limit reached for Auto-tag. Please wait a moment and try again.',
+        });
+        return;
+      }
+      res.status(500).json({ error: message });
+    }
+  });
+
   app.post('/api/tts/generate', async (req, res) => {
     try {
       const body = req.body as {
@@ -481,7 +679,7 @@ export function createApiApp(): express.Express {
 
       if (useOfflineArthur) {
         const offlineResult = await synthesizeArthurOffline({
-          text: rawText,
+          text: stripExpressionTags(rawText) || rawText,
           language,
           styleId,
         });
@@ -496,12 +694,26 @@ export function createApiApp(): express.Express {
         return;
       }
 
+      const scriptHasTags = hasExpressionTags(rawText);
+      const taggedParts = scriptHasTags
+        ? buildTaggedSpeechParts({
+            text: rawText,
+            language,
+            baseStyleInstruction: styleInstruction,
+          })
+        : undefined;
+
+      const effectiveModel = scriptHasTags
+        ? 'gemini-3.8-flash-tts'
+        : voiceProfile.ttsModel;
+
       const { base64Audio, mimeType } = await synthesizeWithRetry({
-        model: voiceProfile.ttsModel,
+        model: effectiveModel,
         text: rawText,
         language,
         apiVoiceName: voiceProfile.apiVoiceName,
         styleInstruction,
+        parts: taggedParts,
         apiKey,
       });
 
@@ -511,7 +723,7 @@ export function createApiApp(): express.Express {
         language,
         voiceName,
         styleId,
-        engine: 'gemini-cloud',
+        engine: scriptHasTags ? 'gemini-cloud-expressive' : 'gemini-cloud',
       });
     } catch (error) {
       const message = extractReadableError(error);

@@ -16,6 +16,7 @@ import {
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
+import { getOfflineStyleClip } from '../utils/offlineTts';
 
 interface VoicesDirectoryProps {
   selectedLanguage: LanguageCode;
@@ -78,6 +79,30 @@ export function VoicesDirectory({
 
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn;
+
+    if (voiceId === 'OfflineFemale') {
+      const clip = getOfflineStyleClip(auditionLanguage, auditionStyle);
+      const styleMeta =
+        NARRATOR_STYLES.find((s) => s.id === auditionStyle) ?? NARRATOR_STYLES[0];
+      const audio = new Audio(clip.url);
+      audioRef.current = audio;
+      audio.onended = () => setPlayingVoice(null);
+      audio.onerror = () => {
+        setPlayingVoice(null);
+        setAuditionError('Could not load bundled offline voice clip.');
+      };
+      setPlayingVoice(voiceId);
+      setAuditionNotice(
+        `Auditioning Clara (Offline Female) · ${auditionLanguage === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline studio voice.`
+      );
+      try {
+        await audio.play();
+      } catch {
+        setPlayingVoice(null);
+      }
+      return;
+    }
+
     const isOfflineReady = offlineVoices.includes(voiceId);
 
     if (!hasApiKey && !isOfflineReady) {
@@ -190,8 +215,9 @@ export function VoicesDirectory({
               English & Chinese Voice Roster
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              11 natural English and Mandarin Chinese voices spanning adult, elder, teen, and
-              child characters. Audition safely without modifying your Studio script.
+              {VOICE_PROFILES.length} natural English and Mandarin Chinese voices including Clara
+              (Offline Female across all 6 narrator styles) plus adult, elder, teen, and child
+              characters.
             </p>
           </div>
 
@@ -335,7 +361,13 @@ export function VoicesDirectory({
                     {voice.timbre} — {voice.bestFor}
                   </p>
                   <p className="text-xs text-slate-400 italic pt-0.5 line-clamp-2">
-                    &ldquo;{auditionLanguage === 'zh' ? voice.sampleZh : voice.sampleEn}&rdquo;
+                    &ldquo;
+                    {voice.id === 'OfflineFemale'
+                      ? getOfflineStyleClip(auditionLanguage, auditionStyle).text
+                      : auditionLanguage === 'zh'
+                        ? voice.sampleZh
+                        : voice.sampleEn}
+                    &rdquo;
                   </p>
                 </div>
 

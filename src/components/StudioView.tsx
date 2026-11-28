@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  ChevronDown,
   FileUp,
   KeyRound,
   Languages,
@@ -9,9 +10,11 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SmilePlus,
   Trash2,
   Undo2,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   NARRATOR_STYLES,
@@ -32,6 +35,14 @@ import {
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
+import {
+  countExpressionTags,
+  EXPRESSION_TAGS,
+  stripExpressionTags,
+  tokenizeScriptWithTags,
+  type AutoTagIntensity,
+} from '../utils/expressionTags';
+import { getOfflineStyleClip } from '../utils/offlineTts';
 import {
   analyzeScript,
   detectScriptLanguage,
@@ -59,6 +70,12 @@ interface StudioViewProps {
   canUndoTranslation: boolean;
   onTranslateScript: (targetLang?: LanguageCode, sourceLang?: LanguageCode) => void;
   onUndoTranslation: () => void;
+  isAutoTagging: boolean;
+  autoTagError: string | null;
+  canUndoAutoTag: boolean;
+  onAutoTag: (intensity: AutoTagIntensity) => void;
+  onUndoAutoTag: () => void;
+  onDismissAutoTagUndo: () => void;
   voiceName: VoiceName;
   onVoiceChange: (voice: VoiceName) => void;
   styleId: NarratorStyleId;
@@ -119,6 +136,12 @@ export function StudioView({
   canUndoTranslation,
   onTranslateScript,
   onUndoTranslation,
+  isAutoTagging,
+  autoTagError,
+  canUndoAutoTag,
+  onAutoTag,
+  onUndoAutoTag,
+  onDismissAutoTagUndo,
   voiceName,
   onVoiceChange,
   styleId,
@@ -151,6 +174,8 @@ export function StudioView({
   onApplySample,
 }: StudioViewProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const autoTagMenuRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
@@ -166,6 +191,8 @@ export function StudioView({
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [studioMode, setStudioMode] = useState<'single' | 'episode'>('single');
+  const [autoTagIntensity, setAutoTagIntensity] = useState<AutoTagIntensity>('natural');
+  const [isAutoTagMenuOpen, setIsAutoTagMenuOpen] = useState(false);
 
   useEffect(() => {
     if (prevVoiceRef.current !== voiceName) {
@@ -192,6 +219,24 @@ export function StudioView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isAutoTagMenuOpen) return;
+    const handlePointerDown = (ev: MouseEvent) => {
+      if (autoTagMenuRef.current && !autoTagMenuRef.current.contains(ev.target as Node)) {
+        setIsAutoTagMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setIsAutoTagMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAutoTagMenuOpen]);
+
   const filteredVoices =
     voiceAgeFilter === 'all'
       ? VOICE_PROFILES
@@ -204,6 +249,8 @@ export function StudioView({
   const suggestedLang = detectScriptLanguage(text, language);
   const translationDir = resolveTranslationDirection(text, language);
   const charProgressPct = Math.min(100, Math.round((stats.charCount / MAX_SCRIPT_CHARS) * 100));
+  const scriptTokens = tokenizeScriptWithTags(text);
+  const tagCount = countExpressionTags(text);
 
   const hasUnsavedScriptEdits = Boolean(
     activeProject &&
@@ -253,6 +300,36 @@ export function StudioView({
     });
   };
 
+  const handleInsertExpressionTag = (tagId: string) => {
+    const token = `[${tagId}] `;
+    const el = textareaRef.current;
+    if (!el) {
+      onTextChange((text ? `${text.trimEnd()} ` : '') + token);
+      return;
+    }
+    const start = el.selectionStart ?? text.length;
+    const end = el.selectionEnd ?? text.length;
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+    const insertStr = `${needsLeadingSpace ? ' ' : ''}${token}`;
+    const updated = `${before}${insertStr}${after}`.slice(0, MAX_SCRIPT_CHARS);
+    onTextChange(updated);
+    setIsAutoTagMenuOpen(false);
+    requestAnimationFrame(() => {
+      el.focus();
+      const nextPos = Math.min(updated.length, start + insertStr.length);
+      el.setSelectionRange(nextPos, nextPos);
+    });
+  };
+
+  const handleLoadOfflineStyleSample = () => {
+    const clip = getOfflineStyleClip(language, styleId);
+    onTitleChange(clip.title);
+    onTextChange(clip.text);
+    onDismissAutoTagUndo();
+  };
+
   const handleImportFile = async (file: File | undefined) => {
     if (!file) return;
     try {
@@ -285,6 +362,29 @@ export function StudioView({
 
     const voice = VOICE_PROFILES.find((v) => v.id === voiceId) ?? VOICE_PROFILES[0];
     const sampleText = language === 'zh' ? voice.sampleZh : voice.sampleEn;
+
+    if (voiceId === 'OfflineFemale') {
+      const clip = getOfflineStyleClip(language, styleId);
+      const styleMeta = NARRATOR_STYLES.find((s) => s.id === styleId) ?? NARRATOR_STYLES[0];
+      const audio = new Audio(clip.url);
+      previewAudioRef.current = audio;
+      audio.onended = () => setPreviewPlayingVoice(null);
+      audio.onerror = () => {
+        setPreviewPlayingVoice(null);
+        setPreviewError('Could not load bundled Clara offline clip.');
+      };
+      setPreviewPlayingVoice(voiceId);
+      setPreviewNotice(
+        `Auditioning Clara (Offline Female) · ${language === 'zh' ? styleMeta.zhLabel : styleMeta.label} — 100% offline.`
+      );
+      try {
+        await audio.play();
+      } catch {
+        setPreviewPlayingVoice(null);
+      }
+      return;
+    }
+
     const isOfflineReady = offlineVoices.includes(voiceId);
 
     if (!hasApiKey && !isOfflineReady) {
@@ -444,11 +544,24 @@ export function StudioView({
               className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
             >
               <span className="flex-1 min-w-[200px]">
-                {offlineVoices.includes('ElderMan')
-                  ? 'Offline studio mode — Arthur (Old Man · Aged Baritone), DSP tuning & clip stitching run 100% offline. Add a Gemini API key for all 11 voices & AI translation.'
-                  : 'Running in local studio mode — offline DSP, clip stitching & browser voice auditions work immediately. Add a Gemini API key for neural studio TTS & AI translation.'}
+                Offline studio mode — Clara (Offline Female · EN &amp; ZH, all 6 narrator styles)
+                {offlineVoices.includes('ElderMan') ? ', Arthur (Old Man)' : ''}, DSP tuning &amp;
+                clip stitching run 100% offline. Add a Gemini API key for all 12 voices, Auto-tag
+                &amp; AI translation.
               </span>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVoiceChange('OfflineFemale');
+                    const clip = getOfflineStyleClip(language, styleId);
+                    onTitleChange(clip.title);
+                    onTextChange(clip.text);
+                  }}
+                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Use Clara Offline</span>
+                </button>
                 {offlineVoices.includes('ElderMan') && (
                   <button
                     type="button"
@@ -579,6 +692,30 @@ export function StudioView({
               >
                 <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Undo</span>
+              </button>
+            </div>
+          )}
+
+          {/* Undo Recent Auto-tag Notice */}
+          {canUndoAutoTag && !isAutoTagging && tagCount > 0 && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-purple-50/70 border border-purple-200/90 text-xs text-purple-950"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <SmilePlus className="w-3.5 h-3.5 text-purple-700 shrink-0" aria-hidden="true" />
+                <span>
+                  Applied {tagCount} expressive human performance{' '}
+                  {tagCount === 1 ? 'tag' : 'tags'} ({autoTagIntensity}).
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onUndoAutoTag}
+                className="inline-flex items-center gap-1 font-semibold text-purple-700 hover:text-purple-950 whitespace-nowrap"
+              >
+                <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Undo Auto-tag</span>
               </button>
             </div>
           )}
@@ -739,41 +876,78 @@ export function StudioView({
               </div>
             )}
 
-            <textarea
-              ref={textareaRef}
-              id="studio-script-input"
-              rows={7}
-              value={text}
-              onChange={(e) => onTextChange(e.target.value)}
-              onPaste={(e) => {
-                const pasted = e.clipboardData?.getData('text') ?? '';
-                if (pasted.trim().length > MAX_SCRIPT_CHARS && text.trim().length === 0) {
-                  e.preventDefault();
-                  loadFullScriptWithChapters(pasted, 'Pasted long script');
-                }
-              }}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isGenerating) {
-                  e.preventDefault();
-                  onGenerate();
-                }
-              }}
-              maxLength={MAX_SCRIPT_CHARS}
-              placeholder={langMeta.placeholder}
-              aria-invalid={validationError ? 'true' : undefined}
-              className={`w-full rounded-lg border p-4 text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 resize-y min-h-[180px] transition-colors ${
-                validationError
-                  ? 'border-red-400 focus:border-red-600'
-                  : 'border-slate-200 focus:border-blue-700'
-              }`}
-            />
-
-            {/* Dedicated Word Count & Speech Length Estimator Bar */}
+            {/* Script Editor with Synchronized Inline [tag] Violet Highlighting */}
             <div
-              aria-label="Word count and speech length estimate"
-              className="mt-3 pt-3 border-t border-slate-100 space-y-2"
+              className={`relative rounded-lg border bg-white transition-colors ${
+                validationError
+                  ? 'border-red-400 focus-within:border-red-600'
+                  : 'border-slate-200 focus-within:border-blue-700'
+              }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+              {tagCount > 0 && (
+                <div
+                  ref={backdropRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 p-4 text-[15px] leading-relaxed whitespace-pre-wrap break-words overflow-hidden text-slate-900"
+                >
+                  {scriptTokens.map((tok, idx) =>
+                    tok.type === 'tag' ? (
+                      <mark
+                        key={idx}
+                        className="bg-purple-50 text-purple-700 rounded-[4px] ring-1 ring-purple-200/90 font-normal"
+                      >
+                        {tok.value}
+                      </mark>
+                    ) : (
+                      <span key={idx}>{tok.value}</span>
+                    )
+                  )}
+                  {text.endsWith('\n') ? '\n ' : null}
+                </div>
+              )}
+
+              <textarea
+                ref={textareaRef}
+                id="studio-script-input"
+                rows={7}
+                value={text}
+                onChange={(e) => onTextChange(e.target.value)}
+                onScroll={(e) => {
+                  if (backdropRef.current) {
+                    backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+                  }
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData('text') ?? '';
+                  if (pasted.trim().length > MAX_SCRIPT_CHARS && text.trim().length === 0) {
+                    e.preventDefault();
+                    loadFullScriptWithChapters(pasted, 'Pasted long script');
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isGenerating) {
+                    e.preventDefault();
+                    onGenerate();
+                  }
+                }}
+                maxLength={MAX_SCRIPT_CHARS}
+                placeholder={langMeta.placeholder}
+                aria-invalid={validationError ? 'true' : undefined}
+                className={`relative z-10 w-full block rounded-lg p-4 text-[15px] leading-relaxed placeholder:text-slate-400 resize-none min-h-[196px] h-[220px] overflow-y-auto focus:outline-none ${
+                  tagCount > 0
+                    ? 'bg-transparent text-transparent caret-slate-900 selection:bg-blue-700/20'
+                    : 'bg-transparent text-slate-900'
+                }`}
+              />
+            </div>
+
+            {/* Dedicated Word Count, Speech Length Estimator & ElevenLabs-style Auto-tag Bar */}
+            <div
+              ref={autoTagMenuRef}
+              aria-label="Word count and speech length estimate"
+              className="relative mt-3 pt-3 border-t border-slate-100 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span className="font-mono tabular-nums font-semibold text-slate-900">
                     {stats.wordCount}{' '}
@@ -795,21 +969,161 @@ export function StudioView({
                   <span className="font-mono tabular-nums text-slate-500">
                     {stats.speakingRateLabel}
                   </span>
-                  <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
+                  <span aria-hidden="true" className="text-slate-300 hidden xl:inline">
                     ·
                   </span>
-                  <span className="font-mono tabular-nums text-slate-500 hidden sm:inline">
+                  <span className="font-mono tabular-nums text-slate-500 hidden xl:inline">
                     {stats.sentenceCount}{' '}
                     {stats.sentenceCount === 1 ? 'sentence' : 'sentences'}
                   </span>
+                  {tagCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">
+                        ·
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-purple-700">
+                        {tagCount} {tagCount === 1 ? 'tag' : 'tags'}
+                      </span>
+                    </>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2 font-mono tabular-nums text-slate-500">
-                  <span>
+                <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto ml-auto">
+                  <span className="font-mono tabular-nums text-slate-500 whitespace-nowrap">
                     {stats.charCount.toLocaleString()} / {MAX_SCRIPT_CHARS.toLocaleString()} chars
                   </span>
+
+                  {/* ElevenLabs-style Auto-tag Split Button */}
+                  <div className="inline-flex items-stretch rounded-lg border border-slate-200 bg-white shadow-2xs overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onAutoTag(autoTagIntensity)}
+                      disabled={isAutoTagging || !text.trim()}
+                      className="min-h-[34px] px-3 py-1 text-xs font-medium text-slate-800 hover:bg-purple-50/70 disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      {isAutoTagging ? (
+                        <>
+                          <Loader2
+                            className="w-3.5 h-3.5 text-purple-700 animate-spin"
+                            aria-hidden="true"
+                          />
+                          <span>Auto-tagging...</span>
+                        </>
+                      ) : (
+                        <>
+                          <SmilePlus
+                            className="w-3.5 h-3.5 text-purple-700 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Auto-tag</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoTagMenuOpen((v) => !v)}
+                      aria-expanded={isAutoTagMenuOpen}
+                      aria-haspopup="dialog"
+                      aria-label="Auto-tag options and manual tag palette"
+                      className="min-h-[34px] px-2 border-l border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center transition-colors"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               </div>
+
+              {isAutoTagMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Expressive tags menu"
+                  className="absolute right-0 bottom-full mb-2 w-[300px] sm:w-[340px] max-w-[calc(100vw-2.5rem)] rounded-xl border border-slate-200 bg-white shadow-lg p-3.5 z-30 space-y-3"
+                >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900">
+                            Human Performance Tags
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsAutoTagMenuOpen(false)}
+                            aria-label="Close tags menu"
+                            className="w-6 h-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-700"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="block text-[11px] font-medium text-slate-500">
+                            Auto-tag intensity
+                          </span>
+                          <div
+                            role="group"
+                            aria-label="Auto-tag intensity"
+                            className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 rounded-lg"
+                          >
+                            {(['subtle', 'natural', 'expressive'] as AutoTagIntensity[]).map(
+                              (level) => {
+                                const active = autoTagIntensity === level;
+                                return (
+                                  <button
+                                    key={level}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setAutoTagIntensity(level)}
+                                    className={`min-h-[28px] px-2 py-1 rounded-md text-[11px] font-medium capitalize transition-colors ${
+                                      active
+                                        ? 'bg-white text-purple-800 shadow-xs'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    {level}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <span className="block text-[11px] font-medium text-slate-500">
+                            Insert tag at cursor
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {EXPRESSION_TAGS.map((tag) => (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => handleInsertExpressionTag(tag.id)}
+                                className="px-2 py-1 rounded-md border border-purple-200/80 bg-purple-50/70 hover:bg-purple-100 text-[11px] font-medium text-purple-800 transition-colors whitespace-nowrap"
+                              >
+                                [{tag.label}]
+                                {language === 'zh' ? ` ${tag.zhLabel}` : ''}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {tagCount > 0 && (
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">
+                              {tagCount} active in script
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onTextChange(stripExpressionTags(text));
+                                onDismissAutoTagUndo();
+                                setIsAutoTagMenuOpen(false);
+                              }}
+                              className="text-[11px] font-semibold text-red-700 hover:text-red-900"
+                            >
+                              Remove all tags
+                            </button>
+                          </div>
+                        )}
+                </div>
+              )}
 
               {/* Subtle Character Limit Progress Hairline */}
               <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -841,6 +1155,15 @@ export function StudioView({
                 className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 break-words"
               >
                 {translationError}
+              </p>
+            )}
+
+            {autoTagError && (
+              <p
+                role="alert"
+                className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 break-words"
+              >
+                {autoTagError}
               </p>
             )}
 
@@ -1236,6 +1559,21 @@ export function StudioView({
 
         {studioMode === 'single' && (
           <>
+            {voiceName === 'OfflineFemale' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
+                <span className="font-medium">
+                  Offline Female · Clara ({language === 'zh' ? '中文' : 'EN'} · All 6 Styles)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLoadOfflineStyleSample}
+                  className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                >
+                  Load Offline Style Sample
+                </button>
+              </div>
+            )}
+
             {voiceName === 'ElderMan' && offlineVoices.includes('ElderMan') && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
                 <span className="font-medium">
@@ -1278,11 +1616,13 @@ export function StudioView({
                 </>
               ) : (
                 <span>
-                  {voiceName === 'ElderMan' &&
-                  offlineVoices.includes('ElderMan') &&
-                  (!hasApiKey || preferOfflineArthur)
-                    ? 'Generate Audio (Offline · Arthur)'
-                    : 'Generate Audio'}
+                  {voiceName === 'OfflineFemale'
+                    ? 'Generate Audio (Offline · Clara)'
+                    : voiceName === 'ElderMan' &&
+                        offlineVoices.includes('ElderMan') &&
+                        (!hasApiKey || preferOfflineArthur)
+                      ? 'Generate Audio (Offline · Arthur)'
+                      : 'Generate Audio'}
                 </span>
               )}
             </button>

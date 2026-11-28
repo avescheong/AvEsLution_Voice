@@ -4,6 +4,7 @@ export type ApiPrebuiltVoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zeph
 
 export type VoiceName =
   | ApiPrebuiltVoiceName
+  | 'OfflineFemale'
   | 'ElderMan'
   | 'ElderWoman'
   | 'MaleChild'
@@ -11,7 +12,7 @@ export type VoiceName =
   | 'TeenMale'
   | 'TeenFemale';
 
-export type VoiceAgeGroup = 'adult' | 'elder' | 'teen' | 'child';
+export type VoiceAgeGroup = 'adult' | 'offline' | 'elder' | 'teen' | 'child';
 
 export type NarratorStyleId =
   | 'documentary'
@@ -41,6 +42,7 @@ export interface VoiceProfile {
   pitchSignature: string;
   apiVoiceName: ApiPrebuiltVoiceName;
   ttsModel: 'gemini-3.8-flash-lite-tts' | 'gemini-3.8-flash-tts';
+  isOffline?: boolean;
   personaInstructionEn?: string;
   personaInstructionZh?: string;
   sampleEn: string;
@@ -87,6 +89,7 @@ export interface AudioProject {
   createdAt: number;
   updatedAt: number;
   isDemoSeed?: boolean;
+  offlineSpeechOnly?: boolean;
 }
 
 export interface ProjectWithAudio extends AudioProject {
@@ -124,6 +127,7 @@ export const VOICE_AGE_FILTERS: Array<{
   zhLabel: string;
 }> = [
   { id: 'all', label: 'All', zhLabel: '全部' },
+  { id: 'offline', label: 'Offline', zhLabel: '离线' },
   { id: 'adult', label: 'Adult', zhLabel: '成人' },
   { id: 'elder', label: 'Elder', zhLabel: '老年' },
   { id: 'teen', label: 'Teen', zhLabel: '青少年' },
@@ -149,6 +153,26 @@ export const VOICE_PROFILES: VoiceProfile[] = [
       'Welcome to AvESLuTion Voice. Every word is shaped with natural phrasing, crisp clarity, and effortless studio presence.',
     sampleZh:
       '欢迎使用 AvESLuTion Voice 语音工作室。每一句话都以自然流畅的语调呈现，清晰温暖，兼具专业播音质感。',
+  },
+  {
+    id: 'OfflineFemale',
+    name: 'Clara',
+    zhName: '克莱拉',
+    roleLabel: 'Offline Female',
+    zhRoleLabel: '离线女声',
+    gender: 'Female',
+    ageGroup: 'offline',
+    ageLabel: 'Offline EN/ZH',
+    timbre: 'Warm, articulate, balanced midrange',
+    bestFor: 'All 6 narrator styles offline (EN & ZH)',
+    pitchSignature: 'Mezzo',
+    apiVoiceName: 'Kore',
+    ttsModel: 'gemini-3.8-flash-lite-tts',
+    isOffline: true,
+    sampleEn:
+      'Welcome back to AvESLuTion Voice. Grab a coffee, settle in, and let us turn your ideas into natural speech.',
+    sampleZh:
+      '欢迎回到 AvESLuTion Voice，放轻松，让我们一起把你的文字变成温暖自然的语音作品。',
   },
   {
     id: 'Puck',
