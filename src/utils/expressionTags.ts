@@ -136,8 +136,74 @@ export const EXPRESSION_TAGS: ExpressionTagDef[] = [
     pitchDelta: -0.05,
     volumeMultiplier: 0.56,
   },
+  {
+    id: 'tender',
+    label: 'tender',
+    zhLabel: '温柔动情',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Heartfelt, gentle sincerity for human stories and compassion',
+    styleCueEn:
+      'speak with deep, genuine tenderness and unhurried gentleness, as if honoring something precious',
+    styleCueZh: '温柔动情、充满人文关怀与真挚温度，语调柔缓细腻',
+    rateMultiplier: 0.91,
+    pitchDelta: -0.02,
+    volumeMultiplier: 0.92,
+  },
+  {
+    id: 'awe',
+    label: 'awe',
+    zhLabel: '赞叹敬畏',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Quiet wonder and scale for discoveries, cosmos, or breakthroughs',
+    styleCueEn:
+      'deliver with quiet, breathless wonder and spacious resonance as if beholding something vast',
+    styleCueZh: '带着发自内心的惊叹与敬畏感，呼吸舒展，呈现宏阔的画面感',
+    rateMultiplier: 0.9,
+    pitchDelta: 0.04,
+  },
+  {
+    id: 'confident',
+    label: 'confident',
+    zhLabel: '自信笃定',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Clear, self-assured conviction for key principles and conclusions',
+    styleCueEn:
+      'project crisp, poised conviction and warm authority with steady forward cadence',
+    styleCueZh: '自信从容、吐字笃定干脆，带着令人信服的稳重力量',
+    rateMultiplier: 1.0,
+    pitchDelta: 0.02,
+  },
+  {
+    id: 'nostalgic',
+    label: 'nostalgic',
+    zhLabel: '怀旧温情',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Bittersweet warmth for memories, history, and bygone days',
+    styleCueEn:
+      'adopt a warm, softly wistful, nostalgic tone as if recalling a treasured memory',
+    styleCueZh: '带着柔和的怀旧感与时光温度，像缓缓翻开一段珍贵回忆',
+    rateMultiplier: 0.9,
+    pitchDelta: -0.04,
+  },
+  {
+    id: 'urgent',
+    label: 'urgent',
+    zhLabel: '紧迫感',
+    kind: 'emotion',
+    category: 'tone',
+    hint: 'Heightened stakes, immediacy, and razor-sharp focus',
+    styleCueEn:
+      'tighten the pacing with crisp intensity and unmistakable urgency so listeners lean in',
+    styleCueZh: '节奏紧凑利落、充满迫切感与分秒必争的张力，直击重点',
+    rateMultiplier: 1.08,
+    pitchDelta: 0.06,
+  },
 
-  // Human Reactions (6)
+  // Human Reactions (10)
   {
     id: 'chuckles',
     label: 'chuckles',
@@ -229,8 +295,50 @@ export const EXPRESSION_TAGS: ExpressionTagDef[] = [
     rateMultiplier: 0.97,
     pitchDelta: -0.02,
   },
+  {
+    id: 'deep breath',
+    label: 'deep breath',
+    zhLabel: '深呼吸',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Slow restorative breath before a weighty transition or confession',
+    styleCueEn:
+      'take a calm, audible restorative breath in and pause briefly before speaking with grounded honesty',
+    styleCueZh: '先自然深吸一口气稳住心神，再沉静坦诚地开口讲述',
+    pauseMs: 360,
+    rateMultiplier: 0.93,
+    pitchDelta: -0.03,
+  },
+  {
+    id: 'hesitates',
+    label: 'hesitates',
+    zhLabel: '略作停顿',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Brief candid hesitation while searching for the exact right word',
+    styleCueEn:
+      'hesitate subtly for a split second mid-thought before finding the right words naturally',
+    styleCueZh: '语气略微犹豫斟酌半拍，随后自然接上核心表达，更显真实',
+    pauseMs: 340,
+    rateMultiplier: 0.94,
+    pitchDelta: 0.02,
+  },
+  {
+    id: 'relieved',
+    label: 'relieved',
+    zhLabel: '松了口气',
+    kind: 'burst',
+    category: 'reaction',
+    hint: 'Warm exhale of relief when tension resolves positively',
+    styleCueEn:
+      'let out a soft, genuine breath of relief and continue in an eased, reassuring tone',
+    styleCueZh: '如释重负地轻轻呼出一口气，声音随之松弛下来，温柔安心',
+    pauseMs: 280,
+    rateMultiplier: 0.96,
+    pitchDelta: 0.03,
+  },
 
-  // Pacing & Pauses (4)
+  // Pacing & Pauses (7)
   {
     id: 'short pause',
     label: 'short pause',
@@ -270,6 +378,46 @@ export const EXPRESSION_TAGS: ExpressionTagDef[] = [
     styleCueZh: '有意识地放慢语速，字字清晰从容，让听众充分消化这一关键观点',
     rateMultiplier: 0.85,
     pitchDelta: -0.03,
+  },
+  {
+    id: 'speeds up',
+    label: 'speeds up',
+    zhLabel: '加快节奏',
+    kind: 'emotion',
+    category: 'pacing',
+    hint: 'Brisk energetic tempo for sequences, action, or lively highlights',
+    styleCueEn:
+      'pick up the pace smoothly with crisp momentum and bright forward energy',
+    styleCueZh: '顺畅加快语速、轻快干脆地推进节奏，充满动感',
+    rateMultiplier: 1.13,
+    pitchDelta: 0.05,
+  },
+  {
+    id: 'rises',
+    label: 'rises',
+    zhLabel: '语调上扬',
+    kind: 'emotion',
+    category: 'pacing',
+    hint: 'Ascending pitch arc building anticipation before a turn',
+    styleCueEn:
+      'lift the pitch smoothly toward the end of the phrase to create lively anticipation',
+    styleCueZh: '尾音与句势逐渐扬起，营造期待感与向上张力',
+    rateMultiplier: 1.03,
+    pitchDelta: 0.1,
+  },
+  {
+    id: 'softly fades',
+    label: 'softly fades',
+    zhLabel: '轻柔收尾',
+    kind: 'emotion',
+    category: 'pacing',
+    hint: 'Gentle trailing fade for quiet closing thoughts or reflective endings',
+    styleCueEn:
+      'gradually soften volume and slow the final words into a calm, lingering close',
+    styleCueZh: '声音逐渐放轻放缓，在句末留下余韵悠长的温柔收尾',
+    rateMultiplier: 0.87,
+    pitchDelta: -0.05,
+    volumeMultiplier: 0.78,
   },
 ];
 
@@ -550,15 +698,15 @@ export function buildOfflineProsodySegments(params: {
 const OFFLINE_STYLE_OPENING_TAG: Record<NarratorStyleId, string> = {
   documentary: '[thoughtful]',
   conversational: '[warm]',
-  news: '[serious]',
-  storyteller: '[thoughtful]',
-  calm: '[calm]',
+  news: '[confident]',
+  storyteller: '[deep breath]',
+  calm: '[tender]',
   commercial: '[smiling]',
 };
 
 /**
  * Deterministic 100% offline Auto-tagger preserving every original word/character while
- * inserting balanced pacing & acting tags when offline or when no API key is configured.
+ * inserting varied, context-aware acting & pacing cues across all 30 curated performance tags.
  */
 export function autoTagScriptOffline(params: {
   text: string;
@@ -572,10 +720,21 @@ export function autoTagScriptOffline(params: {
 
   const maxTags =
     params.intensity === 'subtle' ? 3 : params.intensity === 'expressive' ? 8 : 5;
-  const pivotEn = /\b(?:but|however|yet|suddenly|because|until|instead|actually|meanwhile)\b/i;
-  const pivotZh = /(?:然而|但是|不过|其实|突然|因此|直到|可是)/;
-  const takeawayEn = /\b(?:never|always|every|remember|finally|the secret|in truth|that is why)\b/i;
-  const takeawayZh = /(?:记住|其实真正|最重要的是|归根结底|正因如此|永远|终于)/;
+
+  const compassionEn = /\b(?:care|kindness|heart|warmth|human|compassion|love|empathy|gentle|moral|ethics|character)\b/i;
+  const compassionZh = /(?:慈济|人文|关怀|温暖|善良|伦理|道德|品格|同理心|温柔|关爱|爱与)/;
+  const wonderEn = /\b(?:universe|ancient|century|centuries|wonder|vast|future|breakthrough|transform|spark|infinite|magic)\b/i;
+  const wonderZh = /(?:宇宙|千年|时代|风口浪尖|震撼|未来|突破|光芒|契机|诞生|奇迹)/;
+  const urgentEn = /\b(?:warning|danger|risk|aggressive|profit|greed|urgent|critical|never|must|alarm|crisis)\b/i;
+  const urgentZh = /(?:仅仅|不够|必须|攻击性|利益|追逐|警示|风险|紧迫|危机|关键在于|绝不能)/;
+  const nostalgicEn = /\b(?:remember|childhood|years ago|used to|back then|old|lantern|harbor|memory|history)\b/i;
+  const nostalgicZh = /(?:当年|曾经|记忆|回忆|过去|小时候|旧|时光|岁月)/;
+  const humorEn = /\b(?:funny|laugh|joke|ironically|coffee|smile|secretly|weird|quirky)\b/i;
+  const humorZh = /(?:笑|有趣|幽默|打趣|悄悄|轻松|喝杯|咖啡)/;
+  const pivotEn = /\b(?:but|however|yet|suddenly|because|until|instead|actually|meanwhile|although)\b/i;
+  const pivotZh = /(?:然而|但是|不过|其实|突然|因此|直到|可是|之后|反而)/;
+  const speedEn = /\b(?:first|second|third|quickly|fast|race|across|simultaneously|not only)\b/i;
+  const speedZh = /(?:孩子|青年|职场|不仅|迅速|紧接着|同时|一步步)/;
 
   const blocksRaw = cleanBase.split(/(\r?\n\s*\r?\n|\r?\n)/);
   const blocks: Array<{ sep: string | null; sents: string[] }> = [];
@@ -603,6 +762,18 @@ export function autoTagScriptOffline(params: {
 
   let tagsAdded = 0;
   let lastTaggedIdx = -2;
+  let lastChosenTag = '';
+  const usedTags = new Set<string>();
+
+  const pickFresh = (candidates: string[]): string => {
+    for (const c of candidates) {
+      if (c !== lastChosenTag && !usedTags.has(c)) return c;
+    }
+    for (const c of candidates) {
+      if (c !== lastChosenTag) return c;
+    }
+    return candidates[0];
+  };
 
   for (let flatIdx = 0; flatIdx < totalSents; flatIdx++) {
     if (tagsAdded >= maxTags) break;
@@ -611,46 +782,71 @@ export function autoTagScriptOffline(params: {
     }
 
     const { bIdx, sIdx, sent } = flatSentences[flatIdx];
-    const isPivot =
-      params.language === 'zh' ? pivotZh.test(sent) : pivotEn.test(sent);
+    const isZh = params.language === 'zh';
     const isQuestion = sent.endsWith('?') || sent.endsWith('？');
+    const isExclaim = sent.endsWith('!') || sent.endsWith('！');
     const hasEllipsis = sent.includes('...') || sent.includes('……');
-    const isTakeaway =
-      params.language === 'zh' ? takeawayZh.test(sent) : takeawayEn.test(sent);
+    const isCompassion = isZh ? compassionZh.test(sent) : compassionEn.test(sent);
+    const isWonder = isZh ? wonderZh.test(sent) : wonderEn.test(sent);
+    const isUrgent = isZh ? urgentZh.test(sent) : urgentEn.test(sent);
+    const isNostalgic = isZh ? nostalgicZh.test(sent) : nostalgicEn.test(sent);
+    const isHumor = isZh ? humorZh.test(sent) : humorEn.test(sent);
+    const isPivot = isZh ? pivotZh.test(sent) : pivotEn.test(sent);
+    const isSpeed = isZh ? speedZh.test(sent) : speedEn.test(sent);
 
     let chosenTag: string | null = null;
     if (flatIdx === 0) {
-      chosenTag = OFFLINE_STYLE_OPENING_TAG[params.styleId] ?? '[thoughtful]';
+      if (isCompassion) chosenTag = '[tender]';
+      else if (isNostalgic) chosenTag = '[nostalgic]';
+      else if (isWonder) chosenTag = '[awe]';
+      else chosenTag = OFFLINE_STYLE_OPENING_TAG[params.styleId] ?? '[thoughtful]';
     } else if (flatIdx === totalSents - 1 && totalSents >= 2) {
-      if (params.intensity === 'subtle') {
-        chosenTag = '[dramatic pause]';
-      } else if (params.styleId === 'calm') {
-        chosenTag = '[slows down]';
+      if (params.styleId === 'calm' || isCompassion || isNostalgic) {
+        chosenTag = pickFresh(['[softly fades]', '[relieved]', '[warm]']);
+      } else if (isExclaim || params.styleId === 'commercial') {
+        chosenTag = pickFresh(['[confident]', '[excited]', '[emphatic]']);
       } else {
-        chosenTag = sent.length > 35 ? '[dramatic pause]' : '[emphatic]';
+        chosenTag = pickFresh(['[confident]', '[dramatic pause]', '[emphatic]']);
       }
     } else if (hasEllipsis) {
-      chosenTag = '[slows down]';
+      chosenTag = pickFresh(['[slows down]', '[deep breath]', '[hesitates]']);
+    } else if (isHumor) {
+      chosenTag = pickFresh(['[chuckles]', '[smiling]', '[warm]']);
     } else if (isQuestion) {
-      chosenTag = params.intensity === 'expressive' ? '[curious]' : '[short pause]';
+      chosenTag = pickFresh(
+        params.intensity === 'expressive'
+          ? ['[curious]', '[rises]', '[short pause]']
+          : ['[short pause]', '[curious]', '[rises]']
+      );
+    } else if (isUrgent) {
+      chosenTag = pickFresh(['[serious]', '[urgent]', '[emphatic]']);
+    } else if (isWonder) {
+      chosenTag = pickFresh(['[awe]', '[rises]', '[surprised]']);
+    } else if (isCompassion) {
+      chosenTag = pickFresh(['[tender]', '[warm]', '[softly fades]']);
+    } else if (isNostalgic) {
+      chosenTag = pickFresh(['[nostalgic]', '[slows down]', '[sighs]']);
     } else if (isPivot) {
-      chosenTag =
-        params.styleId === 'documentary' || params.styleId === 'storyteller'
-          ? '[dramatic pause]'
-          : '[short pause]';
+      chosenTag = pickFresh(
+        params.styleId === 'storyteller' || params.styleId === 'documentary'
+          ? ['[dramatic pause]', '[hesitates]', '[deep breath]']
+          : ['[short pause]', '[confident]', '[hesitates]']
+      );
+    } else if (isSpeed && params.intensity !== 'subtle') {
+      chosenTag = pickFresh(['[speeds up]', '[confident]', '[rises]']);
     } else if (sIdx === 0 && bIdx > 0) {
-      chosenTag = '[short pause]';
-    } else if (isTakeaway && params.intensity !== 'subtle') {
-      chosenTag = '[emphatic]';
+      chosenTag = pickFresh(['[deep breath]', '[short pause]', '[thoughtful]']);
     } else if (params.intensity === 'expressive' && totalSents >= 4) {
-      chosenTag = flatIdx % 2 === 1 ? '[warm]' : '[short pause]';
+      chosenTag = pickFresh(['[warm]', '[short pause]', '[confident]']);
     }
 
     if (chosenTag) {
-      const tagSep = params.language === 'zh' ? '' : ' ';
+      const tagSep = isZh ? '' : ' ';
       blocks[bIdx].sents[sIdx] = `${chosenTag}${tagSep}${sent}`;
       tagsAdded++;
       lastTaggedIdx = flatIdx;
+      lastChosenTag = chosenTag;
+      usedTags.add(chosenTag);
     }
   }
 

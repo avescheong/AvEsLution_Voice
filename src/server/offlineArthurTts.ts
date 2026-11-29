@@ -4,12 +4,16 @@ import os from 'os';
 import path from 'path';
 import readline from 'readline';
 import type { LanguageCode, NarratorStyleId, VoiceName } from '../types/audio.ts';
-import { decodeWav, encodeWav } from '../utils/audioProcessing.ts';
+import { decodeWav, encodeWav, processSpeedAndPitch } from '../utils/audioProcessing.ts';
 import {
   applyEdgeFade,
   normalizePeakPcm,
   resamplePcm,
 } from '../utils/episodeStitcher.ts';
+import {
+  lookupExpressionTag,
+  tokenizeScriptWithTags,
+} from '../utils/expressionTags.ts';
 
 export interface ArthurOfflinePaths {
   ready: true;
@@ -85,8 +89,14 @@ const BUNDLED_NEURAL_REFS: Record<
   },
 };
 
-const EXPRESSION_TAG_REGEX =
-  /\[(?:short pause|dramatic pause|long pause|thoughtful|curious|slows down|emphatic|serious|warm|smiling|chuckles|happy|clears throat|whisper|gasp|surprised|excited|sighs|laughs softly|calm)\]/gi;
+interface SpeechChunk {
+  text: string;
+  speed: number;
+  pitchSemitones: number;
+  gain: number;
+  fadeOutMs: number;
+  pauseAfterMs: number;
+}
 
 let embeddedAssetResolver: ((routePath: string) => Buffer | null) | null = null;
 
@@ -223,13 +233,6 @@ function resolveVoiceReferenceForWorker(
   return {};
 }
 
-interface SpeechChunk {
-  text: string;
-  speed: number;
-  gain: number;
-  pauseAfterMs: number;
-}
-
 function splitLongCleanText(cleanText: string, language: LanguageCode): string[] {
   const maxLen = language === 'zh' ? 75 : 185;
   if (cleanText.length <= maxLen) return [cleanText];
@@ -294,12 +297,13 @@ function buildSpeechChunks(
   const chunks: SpeechChunk[] = [];
   let pendingPauseMs = 0;
   let pendingSpeedMult = 1.0;
+  let pendingPitchDelta = 0;
   let pendingGain = 1.0;
+  let pendingFadeOutMs = 10;
 
   for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
     const para = paragraphs[pIdx];
-    const tagMatches = Array.from(para.matchAll(EXPRESSION_TAG_REGEX));
-    let cursor = 0;
+    const tokens = tokenizeScriptWithTags(para);
 
     const pushPiece = (piece: string) => {
       const cleaned = piece.replace(/\s{2,}/g, ' ').trim();
@@ -313,47 +317,53 @@ function buildSpeechChunks(
           );
           pendingPauseMs = 0;
         }
+        const pitchSt = Number(
+          Math.max(-0.9, Math.min(0.9, pendingPitchDelta * 7.5)).toFixed(2)
+        );
         chunks.push({
           text: parts[sIdx],
-          speed: Number(Math.max(0.75, Math.min(1.35, baseSpeed * pendingSpeedMult)).toFixed(3)),
+          speed: Number(Math.max(0.78, Math.min(1.28, baseSpeed * pendingSpeedMult)).toFixed(3)),
+          pitchSemitones: Math.abs(pitchSt) >= 0.35 ? pitchSt : 0,
           gain: pendingGain,
+          fadeOutMs: pendingFadeOutMs,
           pauseAfterMs: 240,
         });
         pendingSpeedMult = 1.0;
+        pendingPitchDelta = 0;
         pendingGain = 1.0;
+        pendingFadeOutMs = 10;
       }
     };
 
-    for (const match of tagMatches) {
-      const idx = match.index ?? 0;
-      if (idx > cursor) {
-        pushPiece(para.slice(cursor, idx));
+    for (const tok of tokens) {
+      if (tok.type === 'text') {
+        pushPiece(tok.value);
+        continue;
       }
-      cursor = idx + match[0].length;
-      const tagId = match[0].slice(1, -1).toLowerCase();
-      if (tagId === 'short pause') {
-        pendingPauseMs = Math.max(pendingPauseMs, 320);
-      } else if (tagId === 'dramatic pause') {
-        pendingPauseMs = Math.max(pendingPauseMs, 650);
-      } else if (tagId === 'long pause') {
-        pendingPauseMs = Math.max(pendingPauseMs, 1050);
-      } else if (tagId === 'slows down' || tagId === 'thoughtful' || tagId === 'calm') {
-        pendingSpeedMult = 0.92;
-        pendingPauseMs = Math.max(pendingPauseMs, 240);
-      } else if (tagId === 'excited' || tagId === 'emphatic') {
-        pendingSpeedMult = 1.05;
-      } else if (tagId === 'whisper' || tagId === 'warm') {
-        pendingSpeedMult = 0.95;
-        pendingGain = 0.794;
-      } else if (tagId === 'serious' || tagId === 'curious' || tagId === 'smiling' || tagId === 'happy') {
-        pendingPauseMs = Math.max(pendingPauseMs, 180);
-      } else {
-        pendingPauseMs = Math.max(pendingPauseMs, 280);
-      }
-    }
+      if (!tok.tagId) continue;
+      const def = lookupExpressionTag(tok.tagId);
+      if (!def) continue;
 
-    if (cursor < para.length) {
-      pushPiece(para.slice(cursor));
+      if (def.pauseMs) {
+        pendingPauseMs = Math.max(pendingPauseMs, def.pauseMs);
+      } else if (def.kind === 'burst') {
+        pendingPauseMs = Math.max(pendingPauseMs, 260);
+      } else if (def.category === 'tone') {
+        pendingPauseMs = Math.max(pendingPauseMs, 180);
+      }
+
+      if (def.rateMultiplier) {
+        pendingSpeedMult = def.rateMultiplier;
+      }
+      if (typeof def.pitchDelta === 'number') {
+        pendingPitchDelta = def.pitchDelta;
+      }
+      if (typeof def.volumeMultiplier === 'number') {
+        pendingGain = Math.max(0.55, Math.min(1.0, def.volumeMultiplier));
+      }
+      if (def.id === 'softly fades') {
+        pendingFadeOutMs = 120;
+      }
     }
 
     if (chunks.length > 0 && pIdx < paragraphs.length - 1) {
@@ -656,6 +666,10 @@ export async function synthesizeOfflineVoice(params: {
           ? decoded.samples
           : resamplePcm(decoded.samples, decoded.sampleRate, 24000);
 
+      if (chunk.pitchSemitones !== 0) {
+        at24k = processSpeedAndPitch(at24k, 24000, 1.0, chunk.pitchSemitones);
+      }
+
       if (chunk.gain !== 1.0) {
         const gained = new Float32Array(at24k.length);
         for (let k = 0; k < at24k.length; k++) {
@@ -664,7 +678,7 @@ export async function synthesizeOfflineVoice(params: {
         at24k = gained;
       }
 
-      const smoothed = applyEdgeFade(at24k, 24000, 10);
+      const smoothed = applyEdgeFade(at24k, 24000, chunk.fadeOutMs > 10 ? chunk.fadeOutMs : 10);
       pcmSegments.push(smoothed);
 
       if (i < chunks.length - 1 && chunk.pauseAfterMs > 0) {

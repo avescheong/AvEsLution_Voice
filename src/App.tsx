@@ -64,17 +64,33 @@ import {
 
 const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
 
+function getInitialGenerationMode(): 'offline' | 'online' {
+  try {
+    const saved = localStorage.getItem('aveslution_voice_generation_mode');
+    if (saved === 'offline' || saved === 'online') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'offline';
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('studio');
   const [projects, setProjects] = useState<ProjectWithAudio[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [isRecorderOpen, setIsRecorderOpen] = useState(false);
 
+  const [generationMode, setGenerationMode] = useState<'offline' | 'online'>(() =>
+    getInitialGenerationMode()
+  );
+
   // Studio Form State
   const [title, setTitle] = useState(INITIAL_SAMPLE.title);
   const [text, setText] = useState(INITIAL_SAMPLE.text);
   const [language, setLanguage] = useState<LanguageCode>('en');
-  const [voiceName, setVoiceName] = useState<VoiceName>(INITIAL_SAMPLE.voiceName);
+  const [voiceName, setVoiceName] = useState<VoiceName>(() =>
+    getInitialGenerationMode() === 'offline' ? 'OfflineQuentin' : INITIAL_SAMPLE.voiceName
+  );
   const [styleId, setStyleId] = useState<NarratorStyleId>(INITIAL_SAMPLE.styleId);
   const [customNote, setCustomNote] = useState('');
   const [speed, setSpeed] = useState<number>(1.0);
@@ -169,6 +185,30 @@ export default function App() {
     setClientApiKey(trimmed);
   };
 
+  const handleGenerationModeChange = (mode: 'offline' | 'online') => {
+    setGenerationMode(mode);
+    setValidationError(null);
+    setGenerationError(null);
+    setTranslationError(null);
+    setAutoTagError(null);
+    try {
+      localStorage.setItem('aveslution_voice_generation_mode', mode);
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (mode === 'offline') {
+      setActiveClonedVoiceId(null);
+      setPreferOfflineArthur(true);
+      const offlineSet = new Set(offlineVoices);
+      if (!offlineSet.has(voiceName) && !isBundledOfflineVoice(voiceName)) {
+        setVoiceName(offlineVoices.includes('OfflineQuentin') ? 'OfflineQuentin' : offlineVoices[0] ?? 'OfflineQuentin');
+      }
+    } else {
+      setPreferOfflineArthur(false);
+    }
+  };
+
   const handleClearClientApiKey = () => {
     clearClientApiKey();
     setClientApiKey('');
@@ -199,7 +239,15 @@ export default function App() {
           setTitle(latest.title);
           setText(latest.text);
           setLanguage(latest.language);
-          setVoiceName(latest.voiceName);
+          if (
+            getInitialGenerationMode() === 'offline' &&
+            !isBundledOfflineVoice(latest.voiceName) &&
+            latest.voiceName !== 'ElderMan'
+          ) {
+            setVoiceName('OfflineQuentin');
+          } else {
+            setVoiceName(latest.voiceName);
+          }
           setStyleId(latest.styleId);
           setCustomNote(latest.customNote ?? '');
           setSpeed(latest.speed);
@@ -385,9 +433,9 @@ export default function App() {
 
     try {
       const preferOfflineTagging =
+        generationMode === 'offline' ||
         !hasApiKey ||
-        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
-        (preferOfflineArthur && (isBundledOfflineVoice(voiceName) || voiceName === 'ElderMan'));
+        (typeof navigator !== 'undefined' && navigator.onLine === false);
 
       const response = await fetch('/api/autotag', {
         method: 'POST',
@@ -433,6 +481,7 @@ export default function App() {
     setTranslationError(null);
 
     if (
+      generationMode === 'online' &&
       shouldAutoTranslateOnSwitch({
         autoTranslate,
         text,
@@ -446,8 +495,8 @@ export default function App() {
 
     setLanguage(nextLang);
     setLastTranslationUndo(null);
-    // If auto-translate is off and current text matches a built-in sample of the other language, swap cleanly
-    if (!autoTranslate) {
+    // If auto-translate is off (or in Offline Mode) and current text matches a built-in sample of the other language, swap cleanly
+    if (!autoTranslate || generationMode === 'offline') {
       const otherLang: LanguageCode = nextLang === 'en' ? 'zh' : 'en';
       const matchedSample = SAMPLE_SCRIPTS[otherLang].some(
         (s) => s.text.trim() === text.trim()
@@ -500,11 +549,12 @@ export default function App() {
         );
         const preferLocalNeuralNow =
           hasOfflineNeuralEngine &&
-          (!hasApiKey ||
+          (generationMode === 'offline' ||
+            !hasApiKey ||
             preferOfflineArthur ||
             (typeof navigator !== 'undefined' && navigator.onLine === false));
 
-        if (matchedClip || (!hasApiKey && !hasOfflineNeuralEngine)) {
+        if (matchedClip || (generationMode === 'offline' && !hasOfflineNeuralEngine) || (!hasApiKey && !hasOfflineNeuralEngine)) {
           let wavBytes: Uint8Array;
           let durationSec: number;
           let sampleRate: number;
@@ -617,7 +667,7 @@ export default function App() {
         !activeClone &&
         ((targetVoiceName === 'ElderMan' && offlineVoices.includes('ElderMan')) ||
           (isBundledOfflineVoice(targetVoiceName) && hasOfflineNeuralEngine)) &&
-        (!hasApiKey || preferOfflineArthur || isBrowserOffline);
+        (generationMode === 'offline' || !hasApiKey || preferOfflineArthur || isBrowserOffline);
 
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
@@ -935,10 +985,13 @@ export default function App() {
               clientApiKey={clientApiKey}
               offlineVoices={offlineVoices}
               hasOfflineNeuralEngine={hasOfflineNeuralEngine}
+              generationMode={generationMode}
+              onGenerationModeChange={handleGenerationModeChange}
               preferOfflineArthur={preferOfflineArthur}
               onPreferOfflineArthurChange={setPreferOfflineArthur}
               onUseArthurOffline={() => {
                 setActiveClonedVoiceId(null);
+                setGenerationMode('offline');
                 setVoiceName('ElderMan');
                 setLanguage('en');
                 setPreferOfflineArthur(true);

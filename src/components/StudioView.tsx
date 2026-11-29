@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   AudioLines,
   ChevronDown,
+  Cpu,
   FileUp,
+  Globe,
   KeyRound,
   Languages,
   Layers,
@@ -17,6 +19,7 @@ import {
   Trash2,
   Undo2,
   Volume2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import {
@@ -112,6 +115,8 @@ interface StudioViewProps {
   clientApiKey: string;
   offlineVoices: VoiceName[];
   hasOfflineNeuralEngine: boolean;
+  generationMode: 'offline' | 'online';
+  onGenerationModeChange: (mode: 'offline' | 'online') => void;
   preferOfflineArthur: boolean;
   onPreferOfflineArthurChange: (prefer: boolean) => void;
   onUseArthurOffline: () => void;
@@ -206,6 +211,8 @@ export function StudioView({
   clientApiKey,
   offlineVoices,
   hasOfflineNeuralEngine,
+  generationMode,
+  onGenerationModeChange,
   preferOfflineArthur,
   onPreferOfflineArthurChange,
   onUseArthurOffline,
@@ -286,14 +293,14 @@ export function StudioView({
     };
   }, [isAutoTagMenuOpen]);
 
+  const offlineVoiceProfiles = VOICE_PROFILES.filter(
+    (v) => v.ageGroup === 'offline' || offlineVoices.includes(v.id)
+  );
+  const cloudAgeFilters = VOICE_AGE_FILTERS.filter((g) => g.id !== 'offline');
   const filteredVoices =
-    voiceAgeFilter === 'all'
+    voiceAgeFilter === 'all' || voiceAgeFilter === 'offline'
       ? VOICE_PROFILES
-      : voiceAgeFilter === 'offline'
-        ? VOICE_PROFILES.filter(
-            (v) => v.ageGroup === 'offline' || offlineVoices.includes(v.id)
-          )
-        : VOICE_PROFILES.filter((v) => v.ageGroup === voiceAgeFilter);
+      : VOICE_PROFILES.filter((v) => v.ageGroup === voiceAgeFilter);
 
   const activeClone = activeClonedVoiceId
     ? clonedVoices.find((c) => c.id === activeClonedVoiceId) ?? null
@@ -640,75 +647,69 @@ export function StudioView({
             />
           ) : (
             <>
-              {!hasApiKey && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
-            >
-              <span className="flex-1 min-w-[200px]">
-                Offline studio mode — Quentin (Cloned Narrator), Clara (Offline Female) &amp; Miles
-                (Offline Male · EN &amp; ZH, all 6 styles)
-                {offlineVoices.includes('ElderMan') ? ', Arthur (Old Man)' : ''}, vocal mastering
-                &amp; clip stitching run 100% offline. Add a Gemini API key for custom scripts across
-                all {VOICE_PROFILES.length} voices &amp; AI Auto-tag.
-              </span>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onVoiceChange('OfflineQuentin');
-                    const clip = getOfflineStyleClip(language, styleId, 'OfflineQuentin');
-                    onTitleChange(clip.title);
-                    onTextChange(clip.text);
-                  }}
-                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              {generationMode === 'offline' ? (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-emerald-50/90 border border-emerald-200 text-xs text-emerald-950"
                 >
-                  <span>Use Quentin Offline</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onVoiceChange('OfflineFemale');
-                    const clip = getOfflineStyleClip(language, styleId, 'OfflineFemale');
-                    onTitleChange(clip.title);
-                    onTextChange(clip.text);
-                  }}
-                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span>Use Clara Offline</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onVoiceChange('OfflineMale');
-                    const clip = getOfflineStyleClip(language, styleId, 'OfflineMale');
-                    onTitleChange(clip.title);
-                    onTextChange(clip.text);
-                  }}
-                  className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span>Use Miles Offline</span>
-                </button>
-                {offlineVoices.includes('ElderMan') && (
-                  <button
-                    type="button"
-                    onClick={onUseArthurOffline}
-                    className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  <div className="flex items-center gap-2 min-w-[220px] flex-1">
+                    <WifiOff className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                    <span>
+                      <strong className="font-semibold">Offline Voice Mode Active</strong> — Local{' '}
+                      {hasOfflineNeuralEngine ? 'F5-TTS Neural Engine & ' : ''}30-tag Auto-tag run
+                      on your computer with zero internet needed.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleLoadOfflineStyleSample}
+                      className="min-h-[30px] px-2.5 py-1 rounded-md bg-white hover:bg-emerald-100/70 border border-emerald-300 text-emerald-900 text-[11px] font-semibold whitespace-nowrap"
+                    >
+                      Load Offline Sample
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onGenerationModeChange('online')}
+                      className="min-h-[30px] px-2.5 py-1 rounded-md bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Globe className="w-3 h-3" aria-hidden="true" />
+                      <span>Switch to Online Cloud</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                !hasApiKey && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-950"
                   >
-                    <span>Use Arthur Offline</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="min-h-[32px] px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <KeyRound className="w-3 h-3" aria-hidden="true" />
-                  <span>Configure API Key</span>
-                </button>
-              </div>
-            </div>
-          )}
+                    <span className="flex-1 min-w-[200px]">
+                      <strong>Online Cloud Mode</strong> requires a Gemini API key for cloud voices
+                      and translation — or switch cleanly to <strong>Offline Voice Studio</strong>{' '}
+                      at $0 cost.
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onGenerationModeChange('offline')}
+                        className="min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <WifiOff className="w-3 h-3" aria-hidden="true" />
+                        <span>Switch to Offline Studio</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="min-h-[32px] px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <KeyRound className="w-3 h-3" aria-hidden="true" />
+                        <span>Configure API Key</span>
+                      </button>
+                    </div>
+                  </div>
+                )
+              )}
 
           {/* Project Title & Language Switcher */}
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-100">
@@ -744,7 +745,12 @@ export function StudioView({
                   onClick={() => onAutoTranslateChange(!autoTranslate)}
                   className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
                 >
-                  <span>Auto-translate</span>
+                  <span>
+                    Auto-translate
+                    {generationMode === 'offline' && (
+                      <span className="text-[10px] text-slate-400"> (Online only)</span>
+                    )}
+                  </span>
                   <span
                     aria-hidden="true"
                     className={`w-7 h-4 rounded-full p-0.5 transition-colors flex items-center ${
@@ -1203,15 +1209,17 @@ export function StudioView({
                 <div
                   role="dialog"
                   aria-label="Expressive tags menu"
-                  className="absolute right-0 top-full mt-2 w-[320px] sm:w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 z-40 space-y-3"
+                  className="absolute right-0 top-full mt-2 w-[320px] sm:w-[460px] max-w-[calc(100vw-2rem)] max-h-[72vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl p-3.5 z-40 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <span className="text-xs font-semibold text-slate-900">
-                        Human Performance Tags
+                        Human Performance Tags ({EXPRESSION_TAGS.length})
                       </span>
                       <span className="block text-[11px] text-slate-500">
-                        Natural acting cues &amp; breath timing · hover any tag for tip
+                        {generationMode === 'offline'
+                          ? 'Active offline & online · shapes pauses, cadence & inflection'
+                          : 'AI directing cues & breath timing · hover any tag for tip'}
                       </span>
                     </div>
                     <button
@@ -1239,7 +1247,9 @@ export function StudioView({
                         className="text-[11px] font-semibold text-purple-700 hover:text-purple-900 disabled:text-slate-400 inline-flex items-center gap-1"
                       >
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
-                        <span>Run Smart Auto-Tag</span>
+                        <span>
+                          Run Smart Auto-Tag ({generationMode === 'offline' ? 'Offline' : 'Cloud'})
+                        </span>
                       </button>
                     </div>
                     <div
@@ -1430,11 +1440,205 @@ export function StudioView({
           </div>
         ) : (
           <>
-        {/* Voice Selector with Instant Voice Cloner, Age Filter & Inline Audition */}
+        {/* Dedicated Offline vs Online Voice Generation Mode Switcher */}
+        <div className="space-y-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Generation Engine
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                generationMode === 'offline'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-blue-100 text-blue-800'
+              }`}
+            >
+              {generationMode === 'offline'
+                ? hasOfflineNeuralEngine
+                  ? 'Local F5-TTS Ready'
+                  : 'Bundled Offline Clips'
+                : hasApiKey
+                  ? 'Gemini Cloud Active'
+                  : 'Cloud API Key Needed'}
+            </span>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Voice generation mode"
+            className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl"
+          >
+            <button
+              type="button"
+              aria-pressed={generationMode === 'offline'}
+              onClick={() => onGenerationModeChange('offline')}
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-left flex items-center gap-2 transition-all ${
+                generationMode === 'offline'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/70'
+              }`}
+            >
+              <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold leading-tight truncate">Offline Studio</div>
+                <div
+                  className={`text-[10px] leading-tight truncate ${
+                    generationMode === 'offline' ? 'text-emerald-100' : 'text-slate-500'
+                  }`}
+                >
+                  Zero internet · Local GPU
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={generationMode === 'online'}
+              onClick={() => onGenerationModeChange('online')}
+              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-left flex items-center gap-2 transition-all ${
+                generationMode === 'online'
+                  ? 'bg-blue-700 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/70'
+              }`}
+            >
+              <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold leading-tight truncate">Online Cloud</div>
+                <div
+                  className={`text-[10px] leading-tight truncate ${
+                    generationMode === 'online' ? 'text-blue-100' : 'text-slate-500'
+                  }`}
+                >
+                  All {VOICE_PROFILES.length} voices · Cloner
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Dedicated Offline Voice Generation Section vs Online Cloud Voices Section */}
+        {generationMode === 'offline' ? (
+          <section
+            aria-label="Offline voice generation"
+            className="rounded-xl bg-emerald-50/45 border border-emerald-200/90 p-3 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-semibold text-emerald-950 tracking-wide">
+                  Offline Voices ({offlineVoiceProfiles.length})
+                </h2>
+                <p className="text-[11px] text-emerald-800/80">
+                  {hasOfflineNeuralEngine
+                    ? 'Custom EN & 中文 scripts synthesize locally offline'
+                    : 'Pre-rendered EN & 中文 style clips ready offline'}
+                </p>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold whitespace-nowrap">
+                $0 Offline
+              </span>
+            </div>
+
+            {previewNotice && (
+              <p
+                role="status"
+                className="text-[11px] text-emerald-950 bg-white/90 border border-emerald-200 rounded-lg px-2.5 py-1.5 break-words"
+              >
+                {previewNotice}
+              </p>
+            )}
+
+            {previewError && (
+              <p role="alert" className="text-[11px] text-red-700 break-words">
+                {previewError}
+              </p>
+            )}
+
+            <div
+              role="radiogroup"
+              aria-label="Select offline voice"
+              className="divide-y divide-emerald-100 bg-white border border-emerald-200/90 rounded-lg overflow-hidden"
+            >
+              {offlineVoiceProfiles.map((voice) => {
+                const selected = !activeClonedVoiceId && voiceName === voice.id;
+                const isLoadingPreview = previewLoadingVoice === voice.id;
+                const isPlayingPreview = previewPlayingVoice === voice.id;
+
+                return (
+                  <div
+                    key={voice.id}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-2 transition-colors ${
+                      selected ? 'bg-emerald-700/8' : 'bg-white hover:bg-emerald-50/40'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onVoiceChange(voice.id)}
+                      className="flex-1 min-w-0 text-left flex items-center gap-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
+                          selected ? 'border-emerald-700 bg-emerald-700' : 'border-slate-300'
+                        }`}
+                      >
+                        {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span
+                            className={`text-xs font-semibold ${
+                              selected ? 'text-emerald-900' : 'text-slate-900'
+                            }`}
+                          >
+                            {voice.name}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium">
+                            {voice.id === 'ElderMan' ? 'Arthur Clone' : 'Offline Neural'}
+                          </span>
+                          {language === 'zh' && (
+                            <span className="text-[11px] text-slate-500">{voice.zhName}</span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 truncate">{voice.timbre}</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickVoicePreview(voice.id)}
+                      disabled={previewLoadingVoice !== null && !isLoadingPreview}
+                      aria-label={
+                        isPlayingPreview
+                          ? `Stop ${voice.name} preview`
+                          : `Preview ${voice.name} (${voice.roleLabel}) voice`
+                      }
+                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        isPlayingPreview
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {isLoadingPreview ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : isPlayingPreview ? (
+                        <Pause className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5 fill-current ml-0.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+        /* Online Cloud Voice Selector with Instant Voice Cloner, Age Filter & Inline Audition */
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold text-slate-900 tracking-wide">
-              Voice ({VOICE_PROFILES.length + clonedVoices.length})
+              Cloud Voices ({VOICE_PROFILES.length + clonedVoices.length})
             </h2>
             <button
               type="button"
@@ -1451,7 +1655,7 @@ export function StudioView({
             aria-label="Filter voices by age group"
             className="flex items-center p-0.5 bg-slate-100 rounded-lg gap-0.5"
           >
-            {VOICE_AGE_FILTERS.map((group) => {
+            {cloudAgeFilters.map((group) => {
               const active = voiceAgeFilter === group.id;
               return (
                 <button
@@ -1610,7 +1814,7 @@ export function StudioView({
                         </span>
                         {offlineVoices.includes(voice.id) && (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
-                            {voice.id === 'OfflineQuentin' ? 'Cloned Offline' : 'Offline Ready'}
+                            {voice.id === 'OfflineQuentin' ? 'Offline Neural' : 'Offline Ready'}
                           </span>
                         )}
                         {language === 'zh' && (
@@ -1653,6 +1857,7 @@ export function StudioView({
             })}
           </div>
         </div>
+        )}
 
         {/* Narrator Style Selector */}
         <div className="space-y-1.5">
@@ -1895,56 +2100,49 @@ export function StudioView({
               </div>
             )}
 
-            {!activeClone && isBundledOfflineVoice(voiceName) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
+            {!activeClone && (generationMode === 'offline' || isBundledOfflineVoice(voiceName) || (voiceName === 'ElderMan' && offlineVoices.includes('ElderMan'))) && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[11px] ${
+                  generationMode === 'offline'
+                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                    : 'bg-blue-50/70 border-blue-200 text-blue-900'
+                }`}
+              >
                 <span className="font-medium">
                   {getVoiceProfile(voiceName).name} ({language === 'zh' ? '中文' : 'EN'} ·{' '}
-                  {isMatchedBundledOfflineClip
-                    ? '100% Offline Clip'
-                    : hasOfflineNeuralEngine && (!hasApiKey || preferOfflineArthur)
-                      ? 'Offline Neural Engine (F5-TTS)'
-                      : hasApiKey
-                        ? 'Cloud Gemini TTS'
-                        : 'Offline Local Speech'}
+                  {generationMode === 'offline'
+                    ? isMatchedBundledOfflineClip
+                      ? 'Bundled Offline Clip'
+                      : hasOfflineNeuralEngine
+                        ? 'Offline Neural Engine (F5-TTS)'
+                        : 'Offline Local Speech'
+                    : 'Cloud Gemini TTS'}
                   )
                 </span>
                 <div className="flex items-center gap-3">
-                  {hasApiKey && hasOfflineNeuralEngine && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onGenerationModeChange(generationMode === 'offline' ? 'online' : 'offline')
+                    }
+                    className={`font-semibold underline underline-offset-2 whitespace-nowrap ${
+                      generationMode === 'offline'
+                        ? 'text-emerald-800 hover:text-emerald-950'
+                        : 'text-blue-800 hover:text-blue-950'
+                    }`}
+                  >
+                    {generationMode === 'offline' ? 'Switch to Cloud' : 'Use Offline Studio'}
+                  </button>
+                  {generationMode === 'offline' && isBundledOfflineVoice(voiceName) && (
                     <button
                       type="button"
-                      onClick={() => onPreferOfflineArthurChange(!preferOfflineArthur)}
+                      onClick={handleLoadOfflineStyleSample}
                       className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
                     >
-                      {preferOfflineArthur ? 'Use Cloud Instead' : 'Use Offline Engine'}
+                      Load Style Sample
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={handleLoadOfflineStyleSample}
-                    className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
-                  >
-                    Load Style Sample
-                  </button>
                 </div>
-              </div>
-            )}
-
-            {!activeClone && voiceName === 'ElderMan' && offlineVoices.includes('ElderMan') && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200 text-[11px] text-emerald-900">
-                <span className="font-medium">
-                  {!hasApiKey || preferOfflineArthur
-                    ? 'Permanent Offline Engine · Arthur'
-                    : 'Cloud Gemini TTS · Arthur'}
-                </span>
-                {hasApiKey && (
-                  <button
-                    type="button"
-                    onClick={() => onPreferOfflineArthurChange(!preferOfflineArthur)}
-                    className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
-                  >
-                    {preferOfflineArthur ? 'Use Cloud Instead' : 'Use Offline Asset'}
-                  </button>
-                )}
               </div>
             )}
 
@@ -1962,26 +2160,28 @@ export function StudioView({
               type="button"
               onClick={onGenerate}
               disabled={isGenerating}
-              className="w-full min-h-[44px] px-5 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className={`w-full min-h-[44px] px-5 py-2.5 rounded-lg text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                generationMode === 'offline'
+                  ? 'bg-emerald-700 hover:bg-emerald-800 disabled:bg-emerald-400'
+                  : 'bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400'
+              }`}
             >
               {isGenerating ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Synthesizing Audio...</span>
+                  <span>
+                    {generationMode === 'offline'
+                      ? 'Synthesizing Offline...'
+                      : 'Synthesizing Audio...'}
+                  </span>
                 </>
               ) : (
                 <span>
-                  {activeClone
-                    ? `Generate Audio (${activeClone.name})`
-                    : isBundledOfflineVoice(voiceName)
-                      ? isMatchedBundledOfflineClip || !hasApiKey || (hasOfflineNeuralEngine && preferOfflineArthur)
-                        ? `Generate Audio (Offline · ${getVoiceProfile(voiceName).name})`
-                        : `Generate Audio (Cloud · ${getVoiceProfile(voiceName).name})`
-                      : voiceName === 'ElderMan' &&
-                          offlineVoices.includes('ElderMan') &&
-                          (!hasApiKey || preferOfflineArthur)
-                        ? 'Generate Audio (Offline · Arthur)'
-                        : 'Generate Audio'}
+                  {generationMode === 'offline'
+                    ? `Generate Offline Audio (${getVoiceProfile(voiceName).name})`
+                    : activeClone
+                      ? `Generate Cloud Audio (${activeClone.name})`
+                      : `Generate Cloud Audio (${getVoiceProfile(voiceName).name})`}
                 </span>
               )}
             </button>

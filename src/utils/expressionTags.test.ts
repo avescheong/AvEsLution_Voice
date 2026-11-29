@@ -44,13 +44,22 @@ test('tokenizeScriptWithTags, stripExpressionTags, and removeExpressionTagAtInde
   );
   assert.equal(hasExpressionTags(stripped), false);
 
-  // Every category has multiple curated tags with hints
+  // Every category has curated tags with hints and total palette has 30 tags
+  assert.equal(EXPRESSION_TAGS.length, 30);
   assert.equal(EXPRESSION_TAG_CATEGORIES.length, 3);
   for (const cat of EXPRESSION_TAG_CATEGORIES) {
     const matches = EXPRESSION_TAGS.filter((t) => t.category === cat.id);
-    assert.ok(matches.length >= 4, `Expected >=4 tags in category ${cat.id}`);
+    assert.ok(matches.length >= 7, `Expected >=7 tags in category ${cat.id}`);
     assert.ok(matches.every((t) => t.hint.length > 10));
   }
+
+  const expandedSample =
+    '[tender] Hold fast to kindness. [deep breath] [awe] Look at how far we came. [speeds up] Let us build now. [softly fades] Quietly rest.';
+  const expandedTokens = tokenizeScriptWithTags(expandedSample).filter((t) => t.type === 'tag');
+  assert.deepEqual(
+    expandedTokens.map((t) => t.tagId),
+    ['tender', 'deep breath', 'awe', 'speeds up', 'softly fades']
+  );
 });
 
 test('buildTaggedSpeechParts emits natural acting-director cues with zero raw XML tokens', () => {
@@ -104,4 +113,19 @@ test('autoTagScriptOffline inserts balanced EN and ZH tags without dropping orig
   });
   assert.ok(countExpressionTags(zhTagged) >= 2);
   assert.equal(stripExpressionTags(zhTagged), zhRaw);
+
+  const richZhRaw =
+    '将 AI 教育与慈济人文关怀相结合。仅仅追逐利益会让科技变得充满风险。为什么温和与耐心如此重要？因为未来的契机正诞生在温柔的选择里。';
+  const richZhTagged = autoTagScriptOffline({
+    text: richZhRaw,
+    language: 'zh',
+    styleId: 'documentary',
+    intensity: 'expressive',
+  });
+  const richTagIds = tokenizeScriptWithTags(richZhTagged)
+    .filter((t) => t.type === 'tag')
+    .map((t) => t.tagId);
+  assert.ok(richTagIds.length >= 3);
+  assert.equal(new Set(richTagIds).size, richTagIds.length, 'Tags should have variety without duplicates');
+  assert.equal(stripExpressionTags(richZhTagged), richZhRaw);
 });

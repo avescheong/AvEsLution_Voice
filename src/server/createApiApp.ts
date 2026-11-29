@@ -242,15 +242,15 @@ async function autoTagWithRetry(params: {
 
   const styleTagGuidance: Record<NarratorStyleId, string> = {
     documentary:
-      'Favor [thoughtful], [curious], [dramatic pause], [slows down], [emphatic], and [serious] for authoritative storytelling.',
+      'Favor [thoughtful], [awe], [curious], [dramatic pause], [slows down], [confident], [nostalgic], [deep breath], and [serious] for authoritative storytelling.',
     conversational:
-      'Favor [warm], [smiling], [curious], [chuckles], [short pause], and [happy] for authentic human host energy.',
-    news: 'Favor [clears throat], [serious], [short pause], [emphatic], and [slows down] for crisp broadcast poise.',
+      'Favor [warm], [tender], [smiling], [curious], [chuckles], [hesitates], [relieved], [short pause], and [happy] for authentic human host energy.',
+    news: 'Favor [clears throat], [confident], [serious], [urgent], [short pause], [emphatic], and [speeds up] for crisp broadcast poise.',
     storyteller:
-      'Favor [thoughtful], [whisper], [dramatic pause], [gasp], [surprised], [warm], and [excited] for vivid audiobook drama.',
-    calm: 'Favor [warm], [sighs], [slows down], [short pause], and [long pause] for gentle soothing cadence.',
+      'Favor [thoughtful], [tender], [nostalgic], [whisper], [dramatic pause], [hesitates], [gasp], [surprised], [rises], [softly fades], and [excited] for vivid audiobook drama.',
+    calm: 'Favor [tender], [warm], [deep breath], [relieved], [sighs], [slows down], [softly fades], and [long pause] for gentle soothing cadence.',
     commercial:
-      'Favor [smiling], [curious], [short pause], [excited], and [emphatic] for confident upbeat momentum.',
+      'Favor [smiling], [curious], [confident], [speeds up], [rises], [short pause], [excited], and [emphatic] for vibrant upbeat momentum.',
   };
 
   const systemInstruction = [
