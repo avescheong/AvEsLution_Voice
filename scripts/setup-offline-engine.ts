@@ -44,9 +44,14 @@ function findHostPython(): { bin: string; baseArgs: string[] } {
       encoding: 'utf8',
     });
     if (check.status === 0) {
-      const ver = `${check.stdout} ${check.stderr}`.trim();
-      console.log(`[ok] Host Python detected: ${c.bin} ${c.baseArgs.join(' ')} (${ver})`);
-      return c;
+      const ver = `${check.stdout ?? ''} ${check.stderr ?? ''}`.trim();
+      if (/Python 3\.(10|11|12)\b/.test(ver)) {
+        console.log(`[ok] Host Python detected: ${c.bin} ${c.baseArgs.join(' ')} (${ver})`);
+        return c;
+      }
+      console.warn(
+        `[skip] Skipping ${c.bin} ${c.baseArgs.join(' ')} (${ver || 'no version output'}): F5-TTS requires Python 3.10–3.12.`
+      );
     }
   }
   throw new Error(
@@ -106,6 +111,14 @@ runOrThrow(
   ],
   'Pre-cache F5-TTS weights',
   { HF_HOME: HF_CACHE_DIR, HF_HUB_DISABLE_SYMLINKS_WARNING: '1' }
+);
+
+console.log('');
+console.log('5/5 Verifying offline engine paths and stems...');
+runOrThrow(
+  process.execPath,
+  ['run', path.join(ROOT_DIR, 'scripts', 'install-arthur-offline.ts')],
+  'Offline engine verification'
 );
 
 console.log('');

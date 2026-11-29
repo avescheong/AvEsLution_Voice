@@ -279,6 +279,7 @@ export default function App() {
   const handleSaveClonedVoice = async (record: ClonedVoiceRecord) => {
     await saveClonedVoice(record);
     setClonedVoices((prev) => [record, ...prev.filter((c) => c.id !== record.id)]);
+    handleGenerationModeChange('online');
     setActiveClonedVoiceId(record.id);
     setVoiceName(record.baseStudioVoice);
     setMasteringPreset(record.dna.recommendedMastering);
@@ -289,6 +290,9 @@ export default function App() {
   };
 
   const handleSelectClonedVoice = (id: string | null) => {
+    if (id) {
+      handleGenerationModeChange('online');
+    }
     setActiveClonedVoiceId(id);
     if (!id) return;
     const match = clonedVoices.find((c) => c.id === id);
@@ -505,7 +509,13 @@ export default function App() {
         const nextSample = SAMPLE_SCRIPTS[nextLang][0];
         setTitle(nextSample.title);
         setText(nextSample.text);
-        setVoiceName(nextSample.voiceName);
+        if (
+          generationMode === 'online' ||
+          isBundledOfflineVoice(nextSample.voiceName) ||
+          offlineVoices.includes(nextSample.voiceName)
+        ) {
+          setVoiceName(nextSample.voiceName);
+        }
         setStyleId(nextSample.styleId);
       }
     }
@@ -762,6 +772,11 @@ export default function App() {
   };
 
   const handleOpenInStudio = (project: ProjectWithAudio) => {
+    const isOfflineSupportedVoice =
+      isBundledOfflineVoice(project.voiceName) || offlineVoices.includes(project.voiceName);
+    if (generationMode === 'offline' && !isOfflineSupportedVoice) {
+      handleGenerationModeChange('online');
+    }
     setTitle(project.title);
     setText(project.text);
     setLanguage(project.language);
@@ -1014,7 +1029,13 @@ export default function App() {
                 setTitle(sample.title);
                 setText(sample.text);
                 setActiveClonedVoiceId(null);
-                setVoiceName(sample.voiceName);
+                if (
+                  generationMode === 'online' ||
+                  isBundledOfflineVoice(sample.voiceName) ||
+                  offlineVoices.includes(sample.voiceName)
+                ) {
+                  setVoiceName(sample.voiceName);
+                }
                 setStyleId(sample.styleId);
                 setValidationError(null);
                 setTranslationError(null);
@@ -1064,6 +1085,13 @@ export default function App() {
               onDeleteClonedVoice={(cloneId) => void handleDeleteClonedVoice(cloneId)}
               onUseVoiceInStudio={(nextVoice, nextLang, nextStyle) => {
                 setActiveClonedVoiceId(null);
+                const isOfflineSupported =
+                  isBundledOfflineVoice(nextVoice) || offlineVoices.includes(nextVoice);
+                if (!isOfflineSupported) {
+                  handleGenerationModeChange('online');
+                } else if (!hasApiKey) {
+                  handleGenerationModeChange('offline');
+                }
                 setVoiceName(nextVoice);
                 setLanguage(nextLang);
                 setStyleId(nextStyle);

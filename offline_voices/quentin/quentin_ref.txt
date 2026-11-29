@@ -1,0 +1,1 @@
+In 1854, mathematician George Boole proved that logic boils down to two stark answers: true or false.

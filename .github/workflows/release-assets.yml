@@ -129,13 +129,14 @@ jobs:
             ## Downloadable Assets — AvESLuTion Voice
 
             ### Standalone Desktop App
-            - **`AvESLuTion_Voice.exe`** — Portable Windows app with all 36 bilingual offline voice clips (**Quentin**, **Clara**, and **Miles**) embedded inside.
+            - **`AvESLuTion_Voice.exe`** — Portable Windows app with all 48 bilingual offline voice clips (**Quentin**, **Clara**, **Miles**, and **Arthur**) embedded inside.
 
             ### Offline Voice Packs (24 kHz 16-bit Broadcast-Mastered WAV · `-16 LUFS`)
-            - **`AvESLuTion-Voice-Offline-Voices-All.zip`** — Complete pack (all 36 EN/ZH style clips for Quentin, Clara & Miles + Quentin clean EN/ZH reference stems + `manifest.json`).
-            - **`AvESLuTion-Voice-Offline-Quentin.zip`** — Quentin (Cloned Narrator & Educator · Warm Baritone) EN/ZH style clips + clean reference stems.
+            - **`AvESLuTion-Voice-Offline-Voices-All.zip`** — Complete pack (all 48 EN/ZH style clips for Quentin, Clara, Miles & Arthur + clean reference stems + `manifest.json`).
+            - **`AvESLuTion-Voice-Offline-Quentin.zip`** — Quentin (Offline Neural Narrator & Educator · Warm Baritone) EN/ZH style clips + clean reference stems.
             - **`AvESLuTion-Voice-Offline-Clara.zip`** — Clara (Remastered Offline Female · Warm Midrange) EN/ZH style clips.
             - **`AvESLuTion-Voice-Offline-Miles.zip`** — Miles (Offline Male · Bright Resonance) EN/ZH style clips.
+            - **`AvESLuTion-Voice-Offline-Arthur.zip`** — Arthur (Old Man · Aged Baritone) EN/ZH style clips + clean reference stem.
             - **`manifest.json`** — Machine-readable catalog with file sizes and SHA-256 checksums.
           files: |
             release-assets/*.zip

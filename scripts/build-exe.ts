@@ -93,23 +93,51 @@ fs.writeFileSync(EMBEDDED_FILE, generatedSource, 'utf8');
 console.log(`Embedded ${Object.keys(entries).length} dist assets.`);
 
 console.log('3/3 Compiling standalone Windows executable (AvESLuTion_Voice.exe)...');
-runOrThrow(
-  [
-    'bun',
-    'build',
-    '--compile',
-    '--minify',
-    '--target=bun',
-    '--windows-title=AvESLuTion Voice',
-    '--windows-publisher=AvESLuTion',
-    '--windows-version=1.0.0.0',
-    '--windows-description=AvESLuTion Voice — Text to Audio Studio',
-    'src/server/standalone.ts',
-    '--outfile',
-    OUT_EXE,
-  ],
-  'bun build --compile'
-);
+if (fs.existsSync(OUT_EXE)) {
+  try {
+    fs.unlinkSync(OUT_EXE);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Cannot overwrite ${OUT_EXE} (${msg}). Close any running AvESLuTion_Voice.exe window and try again.`
+    );
+  }
+}
+
+const compileCmd = [
+  'bun',
+  'build',
+  '--compile',
+  '--minify',
+  '--target=bun',
+  '--windows-title=AvESLuTion Voice',
+  '--windows-publisher=AvESLuTion',
+  '--windows-version=1.0.0.0',
+  '--windows-description=AvESLuTion Voice — Text to Audio Studio',
+  'src/server/standalone.ts',
+  '--outfile',
+  OUT_EXE,
+];
+
+try {
+  runOrThrow(compileCmd, 'bun build --compile');
+} catch (firstErr) {
+  // Retry once after brief delay in case Windows Defender scans the fresh PE binary during metadata commit
+  console.warn('[retry] Retrying compilation after brief delay for antivirus lock check...');
+  if (fs.existsSync(OUT_EXE)) {
+    try {
+      fs.unlinkSync(OUT_EXE);
+    } catch {
+      // Ignore cleanup race
+    }
+  }
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+  try {
+    runOrThrow(compileCmd, 'bun build --compile');
+  } catch {
+    throw firstErr;
+  }
+}
 
 if (!fs.existsSync(OUT_EXE)) {
   throw new Error('Expected AvESLuTion_Voice.exe was not generated.');

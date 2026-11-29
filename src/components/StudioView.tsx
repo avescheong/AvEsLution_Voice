@@ -641,6 +641,7 @@ export function StudioView({
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
               offlineVoices={offlineVoices}
+              hasOfflineNeuralEngine={hasOfflineNeuralEngine}
               allProjects={allProjects}
               onOpenSettings={onOpenSettings}
               onCreateMasterProject={onCreateMasterProject}
@@ -1278,7 +1279,7 @@ export function StudioView({
                     </div>
                   </div>
 
-                  {/* Categorized 18-Tag Palette */}
+                  {/* Categorized 30-Tag Palette */}
                   <div className="space-y-3">
                     {EXPRESSION_TAG_CATEGORIES.map((cat) => {
                       const catTags = EXPRESSION_TAGS.filter((t) => t.category === cat.id);

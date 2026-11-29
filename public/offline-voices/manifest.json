@@ -1,9 +1,9 @@
 {
   "brand": "AvESLuTion Voice",
   "schemaVersion": 1,
-  "generatedAt": "2026-11-29T01:35:28.237Z",
-  "totalFiles": 50,
-  "totalBytes": 22767519,
+  "generatedAt": "2026-11-29T01:57:49.144Z",
+  "totalFiles": 54,
+  "totalBytes": 23524835,
   "packs": [
     {
       "key": "quentin",
@@ -11,8 +11,8 @@
       "name": "Quentin — Cloned Narrator & Educator",
       "subtitle": "Warm Baritone · EN & ZH · 6 Narrator Styles + Clean Reference Stems",
       "clipCount": 12,
-      "stemCount": 0,
-      "totalBytes": 4879412,
+      "stemCount": 4,
+      "totalBytes": 5636728,
       "files": [
         {
           "filename": "quentin-en-documentary.wav",
@@ -157,6 +157,46 @@
           "title": "昆汀离线克隆 — 燃情高潮",
           "bytes": 404042,
           "sha256": "3cc69f7c787c626f7128e9dfa78ad994a3aa33738925339f10b6dc958382e0d3"
+        },
+        {
+          "filename": "quentin_ref.wav",
+          "repoPath": "offline_voices/quentin/quentin_ref.wav",
+          "kind": "reference-stem",
+          "voiceKey": "quentin",
+          "language": "en",
+          "title": "Quentin Clean Reference Stem (English)",
+          "bytes": 394638,
+          "sha256": "a113a1cff90b8922f155a47aea217f4e4ed6b9f67c439796fb5981dc9720a569"
+        },
+        {
+          "filename": "quentin_ref.txt",
+          "repoPath": "offline_voices/quentin/quentin_ref.txt",
+          "kind": "transcript",
+          "voiceKey": "quentin",
+          "language": "en",
+          "title": "Quentin Reference Transcript (English)",
+          "bytes": 102,
+          "sha256": "ba82d55d421685d3617cd3a9faf9c59f09d5e00029266b96514d332906f4c0d6"
+        },
+        {
+          "filename": "quentin_ref_zh.wav",
+          "repoPath": "offline_voices/quentin/quentin_ref_zh.wav",
+          "kind": "reference-stem",
+          "voiceKey": "quentin",
+          "language": "zh",
+          "title": "Quentin Clean Reference Stem (Mandarin Chinese)",
+          "bytes": 362478,
+          "sha256": "eb8c2abccd07588cf2d71465054f68ae8ae9231367efe752045fe41b03125ab8"
+        },
+        {
+          "filename": "quentin_ref_zh.txt",
+          "repoPath": "offline_voices/quentin/quentin_ref_zh.txt",
+          "kind": "transcript",
+          "voiceKey": "quentin",
+          "language": "zh",
+          "title": "Quentin Reference Transcript (Mandarin Chinese)",
+          "bytes": 98,
+          "sha256": "d94b471742c9aa716fe40fc9da613fcc5518a14d5e1550d3b06b7081cce85290"
         }
       ]
     },

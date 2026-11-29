@@ -24,6 +24,11 @@ import {
 import { buildJsonApiHeaders } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 import {
+  findMatchingOfflineStyleClip,
+  isBundledOfflineVoice,
+  loadOfflineStyleWavBytes,
+} from '../utils/offlineTts';
+import {
   DIALOGUE_SAMPLES,
   parseDialogueScript,
   stitchAudioClips,
@@ -38,6 +43,7 @@ interface EpisodeComposerProps {
   hasApiKey: boolean;
   clientApiKey: string;
   offlineVoices: VoiceName[];
+  hasOfflineNeuralEngine?: boolean;
   allProjects: ProjectWithAudio[];
   onOpenSettings: () => void;
   onCreateMasterProject: (project: ProjectWithAudio) => Promise<void>;
@@ -57,6 +63,7 @@ export function EpisodeComposer({
   hasApiKey,
   clientApiKey,
   offlineVoices,
+  hasOfflineNeuralEngine = false,
   allProjects,
   onOpenSettings,
   onCreateMasterProject,
@@ -160,10 +167,23 @@ export function EpisodeComposer({
       return;
     }
     const offlineSet = new Set(offlineVoices);
-    const needsCloudKey = activeTurns.some((t) => !offlineSet.has(t.voiceName));
-    if (!hasApiKey && needsCloudKey) {
+    const unresolvedWithoutApiKey = !hasApiKey
+      ? activeTurns.filter((t) => {
+          const hasStaticClip =
+            isBundledOfflineVoice(t.voiceName) &&
+            findMatchingOfflineStyleClip(t.text.trim(), language, t.styleId, t.voiceName) !== null;
+          if (hasStaticClip) return false;
+          if (!offlineSet.has(t.voiceName)) return true;
+          return !hasOfflineNeuralEngine;
+        })
+      : [];
+
+    if (unresolvedWithoutApiKey.length > 0) {
+      const hasUnsupportedVoice = unresolvedWithoutApiKey.some((t) => !offlineSet.has(t.voiceName));
       setDialogueError(
-        'Only Arthur (Old Man · Aged Baritone) is installed for offline generation. Switch all turns to Arthur for offline synthesis, add a Gemini API key in Settings, or use "Stitch Library Clips".'
+        hasUnsupportedVoice
+          ? 'Offline multi-voice dialogue supports Quentin, Clara, Miles, and Arthur (with the local neural engine for custom lines). Switch cloud-only turns to one of these 4 offline voices, add a Gemini API key in Settings, or use "Stitch Library Clips".'
+          : 'Custom dialogue lines without a Gemini API key require the local Unlimited Offline Neural Engine (`bun run setup:offline-engine`). Add a Gemini API key in Settings or use "Stitch Library Clips".'
       );
       return;
     }
@@ -181,25 +201,36 @@ export function EpisodeComposer({
           `Synthesizing turn ${i + 1} of ${activeTurns.length} (${voiceProfile.name})...`
         );
 
-        const response = await fetch('/api/tts/generate', {
-          method: 'POST',
-          headers: buildJsonApiHeaders(clientApiKey),
-          body: JSON.stringify({
-            text: turn.text.trim(),
-            language,
-            voiceName: turn.voiceName,
-            styleId: turn.styleId,
-            preferOffline: offlineSet.has(turn.voiceName),
-          }),
-        });
-        const payload = (await response.json()) as {
-          audioBase64?: string;
-          error?: string;
-        };
-        if (!response.ok || !payload.audioBase64) {
-          throw new Error(
-            payload.error || `Failed synthesizing turn ${i + 1} (${voiceProfile.name}).`
-          );
+        const matchedStaticClip = isBundledOfflineVoice(turn.voiceName)
+          ? findMatchingOfflineStyleClip(turn.text.trim(), language, turn.styleId, turn.voiceName)
+          : null;
+
+        let turnWavBytes: Uint8Array;
+        if (matchedStaticClip && isBundledOfflineVoice(turn.voiceName)) {
+          turnWavBytes = await loadOfflineStyleWavBytes(language, turn.styleId, turn.voiceName);
+        } else {
+          const response = await fetch('/api/tts/generate', {
+            method: 'POST',
+            headers: buildJsonApiHeaders(clientApiKey),
+            body: JSON.stringify({
+              text: turn.text.trim(),
+              language,
+              voiceName: turn.voiceName,
+              styleId: turn.styleId,
+              preferOffline:
+                !hasApiKey || (hasOfflineNeuralEngine && offlineSet.has(turn.voiceName)),
+            }),
+          });
+          const payload = (await response.json()) as {
+            audioBase64?: string;
+            error?: string;
+          };
+          if (!response.ok || !payload.audioBase64) {
+            throw new Error(
+              payload.error || `Failed synthesizing turn ${i + 1} (${voiceProfile.name}).`
+            );
+          }
+          turnWavBytes = base64ToUint8Array(payload.audioBase64);
         }
 
         inputs.push({
@@ -209,7 +240,7 @@ export function EpisodeComposer({
               : voiceProfile.name,
           voiceName: turn.voiceName,
           text: turn.text.trim(),
-          wavBytes: base64ToUint8Array(payload.audioBase64),
+          wavBytes: turnWavBytes,
           pauseAfterSec: i === activeTurns.length - 1 ? 0 : turn.pauseAfterSec,
         });
       }

@@ -9,6 +9,7 @@ import {
   type NarratorStyleId,
   type VoiceAgeGroup,
   type VoiceName,
+  type VoiceProfile,
 } from '../types/audio';
 import {
   buildJsonApiHeaders,
@@ -33,6 +34,22 @@ interface VoicesDirectoryProps {
   onDeleteClonedVoice?: (cloneId: string) => void;
   onUseVoiceInStudio: (voice: VoiceName, language: LanguageCode, style: NarratorStyleId) => void;
   onUseStyleInStudio: (style: NarratorStyleId) => void;
+}
+
+function matchesVoiceFilter(
+  voice: VoiceProfile,
+  filter: VoiceAgeGroup | 'all',
+  offlineVoices: VoiceName[]
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'offline') {
+    return (
+      voice.ageGroup === 'offline' ||
+      isBundledOfflineVoice(voice.id) ||
+      offlineVoices.includes(voice.id)
+    );
+  }
+  return voice.ageGroup === filter;
 }
 
 export function VoicesDirectory({
@@ -247,10 +264,9 @@ export function VoicesDirectory({
     }
   };
 
-  const filteredVoices =
-    ageFilter === 'all'
-      ? VOICE_PROFILES
-      : VOICE_PROFILES.filter((v) => v.ageGroup === ageFilter);
+  const filteredVoices = VOICE_PROFILES.filter((v) =>
+    matchesVoiceFilter(v, ageFilter, offlineVoices)
+  );
 
   return (
     <div className="space-y-8">
@@ -262,9 +278,9 @@ export function VoicesDirectory({
               English & Chinese Voice Roster
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {VOICE_PROFILES.length} natural English and Mandarin Chinese voices including Quentin
-              (Cloned Narrator &amp; Educator), Clara (Offline Female), &amp; Miles (Offline Male)
-              across all 6 narrator styles, plus adult, elder, teen, and child characters.
+              {VOICE_PROFILES.length} natural English and Mandarin Chinese voices including offline
+              neural voices Quentin, Clara, Miles, &amp; Arthur across all 6 narrator styles, plus
+              adult, elder, teen, and child characters.
             </p>
           </div>
 
@@ -411,10 +427,9 @@ export function VoicesDirectory({
           >
             {VOICE_AGE_FILTERS.map((group) => {
               const active = ageFilter === group.id;
-              const count =
-                group.id === 'all'
-                  ? VOICE_PROFILES.length
-                  : VOICE_PROFILES.filter((v) => v.ageGroup === group.id).length;
+              const count = VOICE_PROFILES.filter((v) =>
+                matchesVoiceFilter(v, group.id, offlineVoices)
+              ).length;
               return (
                 <button
                   key={group.id}

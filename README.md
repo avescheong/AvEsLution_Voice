@@ -1,34 +1,38 @@
 # AvESLuTion Voice — Text to Audio Studio
 
-**AvESLuTion Voice** is a bilingual (**English & Mandarin Chinese**) text-to-audio, voice cloning, multi-voice dialogue, and broadcast audio mastering studio. It combines **14 built-in voices** (including 3 bundled offline studio voices), an **Instant Voice Cloner Lab**, **Human Performance Auto-Tags**, real-time **Broadcast Vocal Mastering DSP**, and local IndexedDB project persistence.
+**AvESLuTion Voice** is a bilingual (**English & Mandarin Chinese**) text-to-audio, voice cloning, multi-voice dialogue, and broadcast audio mastering studio. It combines **14 built-in voices** (including **4 bundled offline studio voices** with **48 pre-mastered WAVs** plus an optional shared **Unlimited Offline Neural Engine**), an **Instant Voice Cloner Lab**, **30 Human Performance Auto-Tags**, real-time **Broadcast Vocal Mastering DSP**, and local IndexedDB project persistence.
 
 ---
 
 ## Key Features
 
-### 1. Single Narrator Studio & 14 Built-In EN/ZH Voices
+### 1. Single Narrator Studio, Dedicated Offline/Online Modes & 14 Built-In EN/ZH Voices
 - **14 Built-In Voices (+ Unlimited Custom Cloned Voices)**:
-  - **3 Bundled Bilingual Offline Studio Voices** (36 pre-mastered `-16 LUFS` 24 kHz mono WAV assets covering EN & ZH across all 6 narrator styles):
-    - **Quentin (`OfflineQuentin`)** — Cloned Narrator & Educator · Warm Baritone (cloned from EN/ZH reference recordings with clean F5-TTS stems in `offline_voices/quentin/`).
+  - **4 Bundled Bilingual Offline Studio Voices** (48 pre-mastered `-16 LUFS` 24 kHz mono WAV assets covering EN & ZH across all 6 narrator styles, plus 6 clean reference stem/transcript files = 54 cataloged files):
+    - **Quentin (`OfflineQuentin`)** — Offline Neural Narrator & Educator · Warm Baritone (`offline_voices/quentin/`).
     - **Clara (`OfflineFemale`)** — Remastered Offline Female · Warm, Articulate, Silky Midrange.
     - **Miles (`OfflineMale`)** — Offline Male · Bright, Lively, Clear Resonance.
+    - **Arthur (`ElderMan`)** — Old Man · Aged Baritone & Seasoned Gravitas (`offline_voices/arthur/`).
   - **5 Adult Voices**: `Kore`, `Puck`, `Charon`, `Fenrir`, `Zephyr`.
-  - **2 Senior Voices**: `Arthur` (Old Man · Aged Baritone, with optional local F5-TTS offline worker), `Eleanor` (Old Woman).
+  - **1 Additional Senior Voice**: `Eleanor` (`ElderWoman` · Aged Alto).
   - **2 Teen Voices**: `Lucas` (Teenager Male), `Chloe` (Teenager Female).
   - **2 Child Voices**: `Leo` (Male Child), `Mia` (Female Child).
-- **Smart Hybrid Routing for Offline Voices**: Bundled style scripts for **Quentin**, **Clara**, and **Miles** render **100% offline** with zero API calls and full MP3/WAV export. Custom scripts automatically route to neural Gemini synthesis with each voice's full human persona when a Gemini API key is configured, and gracefully fall back to browser speech synthesis when offline.
+- **Dedicated Offline Studio vs Online Cloud Mode**:
+  - Switch cleanly at the top of **Studio** between **Offline Studio** (emerald — restricted strictly to your offline-ready cast with zero internet dependency) and **Online Cloud** (blue — full 14-voice cast, custom cloned Voice DNA personas, AI Auto-tag, and Gemini EN ↔ ZH translation).
+  - **Bundled Static Clips (Zero Extra Setup)**: Exact sample scripts for **Quentin**, **Clara**, **Miles**, and **Arthur** across EN & ZH and all 6 styles render instantly 100% offline with full MP3/WAV export.
+  - **Unlimited Custom Scripts Offline (`offline_voices/engine/`)**: Run `bun run setup:offline-engine` once to install the shared `F5-TTS v1 Base` CUDA/CPU neural engine; once installed, **Arthur**, **Quentin**, **Clara**, and **Miles** all synthesize unlimited brand-new EN & 中文 scripts with expressive pauses and acoustic tag shaping 100% offline. See [`agent.md`](agent.md) for the guided setup playbook.
 - **6 Narrator Styles**: `Documentary`, `Conversational`, `News Anchor`, `Storyteller`, `Calm & Meditative`, and `Commercial`, plus optional custom delivery direction notes.
 - **Word Count & Speech Length Estimator**: Live word/character counter, sentence count, character progress bar, and real-time duration estimate (`wpm` / `chars/min`) that automatically ignores inline performance tags.
 - **EN ↔ ZH Translation & Language Detection**: One-click script and title translation with Undo history, optional auto-translate on language toggle, and automatic language mismatch detection when Chinese/English text is pasted into the opposite mode.
 - **Smart Script Import**: Import `.txt` or `.md` files (or paste long scripts >3,500 chars) without truncation—scripts automatically split cleanly at paragraph/sentence boundaries into a multi-part chapter bar.
 
-### 2. Human Performance Auto-Tags & Performance Beat Strip
-- **19 Expressive Inline Tags in 3 Color-Coded Categories**:
-  - *Tone & Emotion* (8): `[thoughtful]`, `[warm]`, `[happy]`, `[excited]`, `[surprised]`, `[serious]`, `[whisper]`, `[dramatic]`
-  - *Human Reactions* (7): `[chuckles]`, `[laughs]`, `[sighs]`, `[gasp]`, `[clears throat]`, `[exhales]`, `[inhales]`
-  - *Pacing & Pauses* (4): `[short pause]`, `[long pause]`, `[dramatic pause]`, `[beat]`
-- **AI Narrative-Arc Auto-Tagging (`/api/autotag`)**: Automatically inserts expressive director beats at `Subtle`, `Natural`, or `Expressive` intensity with 1-click Undo and synchronized inline script highlighting.
-- **Interactive Performance Beat Strip**: Inspect all active tags below the script editor and remove individual beats with one click. Tags are translated into cohesive vocal direction and natural pacing cues during synthesis—and stripped automatically from SRT captions and word counts.
+### 2. 30 Human Performance Auto-Tags & Performance Beat Strip
+- **30 Expressive Inline Tags in 3 Color-Coded Categories**:
+  - *Tone & Emotion (13)*: `[thoughtful]`, `[warm]`, `[curious]`, `[happy]`, `[excited]`, `[emphatic]`, `[serious]`, `[whisper]`, `[tender]`, `[awe]`, `[confident]`, `[nostalgic]`, `[urgent]`
+  - *Human Reactions (10)*: `[chuckles]`, `[laughs softly]`, `[smiling]`, `[surprised]`, `[sighs]`, `[gasp]`, `[clears throat]`, `[deep breath]`, `[hesitates]`, `[relieved]`
+  - *Pacing & Pauses (7)*: `[short pause]`, `[dramatic pause]`, `[long pause]`, `[slows down]`, `[speeds up]`, `[rises]`, `[softly fades]`
+- **Online + Offline Auto-Tagging (`/api/autotag`)**: Automatically inserts expressive director beats at `Subtle`, `Natural`, or `Expressive` intensity with 1-click Undo and synchronized inline script highlighting—powered by Gemini in **Online Cloud** mode and a deterministic EN/ZH semantic tagger in **Offline Studio** mode.
+- **Interactive Performance Beat Strip**: Inspect all active tags below the script editor and remove individual beats with one click. Tags are translated into cohesive vocal direction, real silence pauses, and acoustic segment prosody shaping (`pitch`/`speed`/`gain`/`fade-out`)—and stripped automatically from SRT captions and word counts.
 
 ### 3. Instant Voice Cloner Lab
 - **Clone Custom Voices in the Browser**: Open via **+ Clone Voice** in Studio or **+ Clone Voice from Audio** in Voices.
@@ -124,7 +128,7 @@ All source code and **all offline voice assets** are tracked directly in Git (pr
 ### Works Out of the Box (No API Key Required)
 - **48 Bundled Bilingual Offline Studio Clips (`public/offline-voices/`)**: Instant, studio-mastered EN & ZH audio across all 6 narrator styles for **Quentin**, **Clara**, **Miles**, and **Arthur** (`Old Man · Aged Baritone`) with full MP3/WAV export.
 - **30-Tag Deterministic Offline Auto-Tag**, **Instant Voice Cloner Lab**, **Broadcast Vocal Mastering DSP**, **WSOLA Speed/Pitch DSP**, **Microphone Recorder & Audio Upload**, **Stitch Library Clips**, and **SRT/WAV/MP3 Exports**.
-- **Unlimited Custom Scripts Offline (`bun run setup:offline-engine`)**: Installs the shared **F5-TTS v1 Base** PyTorch (CUDA GPU or CPU) engine and model weights into `offline_voices/engine/` (excluded from Git via `.gitignore` because GitHub blocks files >100 MB and Python `venv/` is OS-specific). Once installed, **Arthur**, **Quentin**, **Clara**, and **Miles** all synthesize unlimited brand-new EN & 中文 custom scripts 100% offline. Keep `offline_voices/` next to `AvESLuTion_Voice.exe` when running the standalone executable.
+- **Unlimited Custom Scripts Offline (`bun run setup:offline-engine`)**: Installs the shared **F5-TTS v1 Base** PyTorch (CUDA GPU or CPU) engine and model weights into `offline_voices/engine/` (excluded from Git via `.gitignore` because GitHub blocks files >100 MB and Python `venv/` is OS-specific). Once installed, **Arthur**, **Quentin**, **Clara**, and **Miles** all synthesize unlimited brand-new EN & 中文 custom scripts 100% offline. Keep `offline_voices/` next to `AvESLuTion_Voice.exe` when running the standalone executable. See [`agent.md`](agent.md) for full step-by-step instructions and troubleshooting.
 
 ### Enabling Cloud Neural Synthesis, AI Auto-Tag & EN ↔ ZH Translation
 To enable custom-script neural synthesis across all 14 built-in voices, custom cloned voice personas, AI **Auto-tag**, and **EN ↔ ZH Script Translation**, configure a Gemini API key using either method:
@@ -143,11 +147,11 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 
 ## How to Use AvESLuTion Voice
 
-1. **Create an Expressive Single-Narrator Clip**:
-   - In **Studio → Single Narrator**, enter a title and script (or load a sample / import `.txt` or `.md`).
-   - Select **English** or **中文 (普通话)**, choose a **Voice** (including offline voices **Quentin**, **Clara**, **Miles**, or a custom cloned voice) and **Narrator Style**.
-   - Click **Auto-tag** (or pick tags manually from the **Human Performance Tags** drawer) to add natural human beats, pauses, and reactions, and prune individual tags in the **Performance Beat Strip**.
-   - Tune **Mastering**, **Speed**, and **Voice pitch**, click **Generate Audio** (`Ctrl+Enter` / `Cmd+Enter`), then preview and export as **MP3**, **WAV**, or **SRT**.
+1. **Create an Expressive Single-Narrator Clip (Offline Studio or Online Cloud)**:
+   - Choose **Offline Studio** (emerald — offline voices **Quentin**, **Clara**, **Miles**, and **Arthur**, plus zero-key 30-tag Auto-tag) or **Online Cloud** (blue — all 14 voices, custom cloned Voice DNA personas, Gemini Auto-tag, and EN ↔ ZH translation).
+   - Enter a title and script (or load a sample / import `.txt` or `.md`), select **English** or **中文 (普通话)**, choose your **Voice** and **Narrator Style**.
+   - Click **Auto-tag** (or pick from the 30 **Human Performance Tags**) to add natural human beats, pauses, and reactions, and prune individual tags in the **Performance Beat Strip**.
+   - Tune **Mastering**, **Speed**, and **Voice pitch**, click **Generate Offline Audio** / **Generate Audio** (`Ctrl+Enter` / `Cmd+Enter`), then preview and export as **MP3**, **WAV**, or **SRT**.
 2. **Clone a Custom Voice**:
    - Click **+ Clone Voice** in Studio (or **+ Clone Voice from Audio** in Voices).
    - Upload an audio clip, record from your mic, or load a **Quentin Reference** sample to extract its **Acoustic Voice DNA**, save it to your local library, and immediately select it in Studio.
@@ -181,6 +185,7 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 
 ```text
 AvEsLution_Voice/
+├── agent.md                          # Guided Unlimited Offline Mode build guide & AI agent playbook
 ├── .gitattributes                    # Protects WAV/MP3/binary assets across OSes on GitHub
 ├── .github/workflows/
 │   └── release-assets.yml            # Builds & publishes Offline Voice Pack ZIPs + Windows .exe to GitHub Releases

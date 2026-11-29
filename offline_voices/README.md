@@ -4,10 +4,10 @@ This directory cleanly separates **small, GitHub-friendly voice assets** (tracke
 
 ## Tracked in GitHub (Clean & Lean)
 
-- **`AvESLuTion-Voice-Offline-Voices-All.zip`** (~21.75 MB) — Complete offline pack containing all **48 broadcast-mastered `-16 LUFS` 24 kHz WAV clips** (`Quentin`, `Clara`, `Miles`, and `Arthur` across EN & ZH and all 6 narrator styles), reference stems, and `manifest.json`.
+- **`AvESLuTion-Voice-Offline-Voices-All.zip`** (~22.47 MB) — Complete offline pack containing **54 files**: all **48 broadcast-mastered `-16 LUFS` 24 kHz WAV clips** (`Quentin`, `Clara`, `Miles`, and `Arthur` across EN & ZH and all 6 narrator styles), **4 Quentin reference stems/transcripts**, **2 Arthur reference stem/transcript files**, plus `manifest.json`.
 - **`arthur/`** (`0.44 MB`):
   - `arthur_ref.wav` & `arthur_ref.txt` — Clean Arthur (Old Man · Aged Baritone) reference stem and transcript.
-- **`quentin/`** (`~0.5 MB`):
+- **`quentin/`** (`0.72 MB`):
   - `quentin_ref.wav` & `quentin_ref.txt` — Clean English reference stem and transcript.
   - `quentin_ref_zh.wav` & `quentin_ref_zh.txt` — Clean Mandarin Chinese reference stem and transcript.
 
@@ -31,3 +31,5 @@ Verify an existing local engine anytime with:
 ```powershell
 bun run setup:arthur-offline
 ```
+
+For full agent & developer instructions (including GPU/CPU preflight checks, manual commands, verification gates, and troubleshooting), see [`../agent.md`](../agent.md).
