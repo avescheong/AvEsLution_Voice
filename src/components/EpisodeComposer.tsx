@@ -189,7 +189,7 @@ export function EpisodeComposer({
             language,
             voiceName: turn.voiceName,
             styleId: turn.styleId,
-            preferOffline: !hasApiKey && offlineSet.has(turn.voiceName),
+            preferOffline: offlineSet.has(turn.voiceName),
           }),
         });
         const payload = (await response.json()) as {

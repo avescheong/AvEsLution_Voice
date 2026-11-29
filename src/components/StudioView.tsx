@@ -111,6 +111,7 @@ interface StudioViewProps {
   hasApiKey: boolean;
   clientApiKey: string;
   offlineVoices: VoiceName[];
+  hasOfflineNeuralEngine: boolean;
   preferOfflineArthur: boolean;
   onPreferOfflineArthurChange: (prefer: boolean) => void;
   onUseArthurOffline: () => void;
@@ -204,6 +205,7 @@ export function StudioView({
   hasApiKey,
   clientApiKey,
   offlineVoices,
+  hasOfflineNeuralEngine,
   preferOfflineArthur,
   onPreferOfflineArthurChange,
   onUseArthurOffline,
@@ -287,7 +289,11 @@ export function StudioView({
   const filteredVoices =
     voiceAgeFilter === 'all'
       ? VOICE_PROFILES
-      : VOICE_PROFILES.filter((v) => v.ageGroup === voiceAgeFilter);
+      : voiceAgeFilter === 'offline'
+        ? VOICE_PROFILES.filter(
+            (v) => v.ageGroup === 'offline' || offlineVoices.includes(v.id)
+          )
+        : VOICE_PROFILES.filter((v) => v.ageGroup === voiceAgeFilter);
 
   const activeClone = activeClonedVoiceId
     ? clonedVoices.find((c) => c.id === activeClonedVoiceId) ?? null
@@ -1895,18 +1901,31 @@ export function StudioView({
                   {getVoiceProfile(voiceName).name} ({language === 'zh' ? '中文' : 'EN'} ·{' '}
                   {isMatchedBundledOfflineClip
                     ? '100% Offline Clip'
-                    : hasApiKey
-                      ? 'Smart Hybrid: Studio Flash TTS'
-                      : 'Offline Local Speech'}
+                    : hasOfflineNeuralEngine && (!hasApiKey || preferOfflineArthur)
+                      ? 'Offline Neural Engine (F5-TTS)'
+                      : hasApiKey
+                        ? 'Cloud Gemini TTS'
+                        : 'Offline Local Speech'}
                   )
                 </span>
-                <button
-                  type="button"
-                  onClick={handleLoadOfflineStyleSample}
-                  className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
-                >
-                  Load Offline Style Sample
-                </button>
+                <div className="flex items-center gap-3">
+                  {hasApiKey && hasOfflineNeuralEngine && (
+                    <button
+                      type="button"
+                      onClick={() => onPreferOfflineArthurChange(!preferOfflineArthur)}
+                      className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                    >
+                      {preferOfflineArthur ? 'Use Cloud Instead' : 'Use Offline Engine'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleLoadOfflineStyleSample}
+                    className="font-semibold underline underline-offset-2 text-emerald-800 hover:text-emerald-950 whitespace-nowrap"
+                  >
+                    Load Style Sample
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1955,9 +1974,9 @@ export function StudioView({
                   {activeClone
                     ? `Generate Audio (${activeClone.name})`
                     : isBundledOfflineVoice(voiceName)
-                      ? isMatchedBundledOfflineClip || !hasApiKey
+                      ? isMatchedBundledOfflineClip || !hasApiKey || (hasOfflineNeuralEngine && preferOfflineArthur)
                         ? `Generate Audio (Offline · ${getVoiceProfile(voiceName).name})`
-                        : `Generate Audio (${getVoiceProfile(voiceName).name} Studio)`
+                        : `Generate Audio (Cloud · ${getVoiceProfile(voiceName).name})`
                       : voiceName === 'ElderMan' &&
                           offlineVoices.includes('ElderMan') &&
                           (!hasApiKey || preferOfflineArthur)

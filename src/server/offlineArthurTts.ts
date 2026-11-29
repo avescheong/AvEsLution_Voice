@@ -32,6 +32,70 @@ const STYLE_CONFIG: Record<NarratorStyleId, { speed: number; nfeStep: number }> 
   commercial: { speed: 1.04, nfeStep: 32 },
 };
 
+const OFFLINE_NEURAL_VOICES: ReadonlySet<VoiceName> = new Set([
+  'ElderMan',
+  'OfflineQuentin',
+  'OfflineFemale',
+  'OfflineMale',
+]);
+
+interface VoiceReferenceSpec {
+  filename: string;
+  refText: string;
+}
+
+const BUNDLED_NEURAL_REFS: Record<
+  'OfflineQuentin' | 'OfflineFemale' | 'OfflineMale',
+  Record<LanguageCode, VoiceReferenceSpec>
+> = {
+  OfflineQuentin: {
+    en: {
+      filename: 'quentin-en-news.wav',
+      refText:
+        'In 1854, mathematician George Boole proved that logic boils down to two stark answers: true or false.',
+    },
+    zh: {
+      filename: 'quentin-zh-documentary.wav',
+      refText: '2026年7月，在阳光洒落的槟城教室里，17位三阶班学生拿起了画笔与电脑。',
+    },
+  },
+  OfflineFemale: {
+    en: {
+      filename: 'clara-en-news.wav',
+      refText:
+        'Good evening. Today global audio creators are adopting bilingual voice studios to deliver faster, clearer daily briefings.',
+    },
+    zh: {
+      filename: 'clara-zh-news.wav',
+      refText:
+        '各位观众晚上好。今天我们来关注双语语音创作工具如何帮助内容团队更高效地完成日常播报。',
+    },
+  },
+  OfflineMale: {
+    en: {
+      filename: 'miles-en-documentary.wav',
+      refText:
+        'High above the volcanic ridge, golden dawn illuminates a vast network of alpine rivers feeding the valleys below.',
+    },
+    zh: {
+      filename: 'miles-zh-documentary.wav',
+      refText:
+        '清晨的阳光洒满辽阔的高原山脊，奔腾的雪水穿过峡谷，为远方的绿洲注入生生不息的活力。',
+    },
+  },
+};
+
+const EXPRESSION_TAG_REGEX =
+  /\[(?:short pause|dramatic pause|long pause|thoughtful|curious|slows down|emphatic|serious|warm|smiling|chuckles|happy|clears throat|whisper|gasp|surprised|excited|sighs|laughs softly|calm)\]/gi;
+
+let embeddedAssetResolver: ((routePath: string) => Buffer | null) | null = null;
+
+export function registerEmbeddedAssetResolver(
+  resolver: (routePath: string) => Buffer | null
+): void {
+  embeddedAssetResolver = resolver;
+}
+
 function isNonEmptyFile(filePath: string): boolean {
   try {
     return fs.existsSync(filePath) && fs.statSync(filePath).size > 0;
@@ -52,25 +116,33 @@ export function resolveArthurOfflinePaths(): ArthurPathsResult {
   candidates.push(path.resolve(import.meta.dirname, '..', '..', 'offline_voices', 'arthur'));
 
   const seen = new Set<string>();
+  const envPython = process.env.AVESLUTION_ARTHUR_PYTHON?.trim();
+
   for (const arthurDir of candidates) {
     const resolved = path.resolve(arthurDir);
     if (seen.has(resolved)) continue;
     seen.add(resolved);
 
-    const pythonExe = path.join(resolved, 'venv', 'Scripts', 'python.exe');
+    const pythonCandidates = [
+      ...(envPython ? [envPython] : []),
+      path.join(resolved, 'venv', 'bin', 'python'),
+      path.join(resolved, 'venv', 'bin', 'python3'),
+      path.join(resolved, 'venv', 'Scripts', 'python.exe'),
+    ];
+    const pythonExe = pythonCandidates.find(isNonEmptyFile);
     const refWav = path.join(resolved, 'arthur_ref.wav');
     const refTxt = path.join(resolved, 'arthur_ref.txt');
     const hfCacheDir = path.join(resolved, 'hf_cache');
 
     const workerCandidates = [
-      path.join(resolved, 'arthur_f5_worker.py'),
-      path.resolve(resolved, '..', '..', 'scripts', 'arthur_f5_worker.py'),
       path.resolve(import.meta.dirname, '..', '..', 'scripts', 'arthur_f5_worker.py'),
+      path.resolve(resolved, '..', '..', 'scripts', 'arthur_f5_worker.py'),
+      path.join(resolved, 'arthur_f5_worker.py'),
     ];
     const workerScript = workerCandidates.find(isNonEmptyFile);
 
     if (
-      isNonEmptyFile(pythonExe) &&
+      pythonExe &&
       workerScript &&
       isNonEmptyFile(refWav) &&
       isNonEmptyFile(refTxt) &&
@@ -95,8 +167,204 @@ export function isArthurOfflineReady(): boolean {
   return resolveArthurOfflinePaths().ready;
 }
 
+export function isOfflineNeuralVoiceSupported(voiceName: VoiceName): boolean {
+  return OFFLINE_NEURAL_VOICES.has(voiceName) && isArthurOfflineReady();
+}
+
 export function getAvailableOfflineVoices(): VoiceName[] {
   return isArthurOfflineReady() ? ['ElderMan'] : [];
+}
+
+function resolvePublicVoiceWavPath(filename: string): string | null {
+  const diskCandidates = [
+    path.join(path.dirname(process.execPath), 'public', 'offline-voices', filename),
+    path.join(process.cwd(), 'public', 'offline-voices', filename),
+    path.resolve(import.meta.dirname, '..', '..', 'public', 'offline-voices', filename),
+  ];
+  for (const candidate of diskCandidates) {
+    if (isNonEmptyFile(candidate)) {
+      return candidate;
+    }
+  }
+
+  if (embeddedAssetResolver) {
+    const body = embeddedAssetResolver(`/offline-voices/${filename}`);
+    if (body && body.byteLength > 44) {
+      const cacheDir = path.join(os.tmpdir(), 'aveslution-offline-refs');
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const cachedPath = path.join(cacheDir, filename);
+      if (!isNonEmptyFile(cachedPath) || fs.statSync(cachedPath).size !== body.byteLength) {
+        fs.writeFileSync(cachedPath, body);
+      }
+      return cachedPath;
+    }
+  }
+
+  return null;
+}
+
+function resolveVoiceReferenceForWorker(
+  paths: ArthurOfflinePaths,
+  voiceName: VoiceName,
+  language: LanguageCode
+): { refWav?: string; refText?: string } {
+  if (
+    voiceName === 'OfflineQuentin' ||
+    voiceName === 'OfflineFemale' ||
+    voiceName === 'OfflineMale'
+  ) {
+    const spec = BUNDLED_NEURAL_REFS[voiceName][language] ?? BUNDLED_NEURAL_REFS[voiceName].en;
+    const refWav = resolvePublicVoiceWavPath(spec.filename);
+    if (refWav) {
+      return { refWav, refText: spec.refText };
+    }
+  }
+  // Default to Arthur reference stem inside paths.arthurDir
+  return {};
+}
+
+interface SpeechChunk {
+  text: string;
+  speed: number;
+  gain: number;
+  pauseAfterMs: number;
+}
+
+function splitLongCleanText(cleanText: string, language: LanguageCode): string[] {
+  const maxLen = language === 'zh' ? 75 : 185;
+  if (cleanText.length <= maxLen) return [cleanText];
+
+  const sentenceSplit = cleanText
+    .split(/(?<=[。！？!?\.])\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const sent of sentenceSplit) {
+    if (!current) {
+      if (sent.length <= maxLen) {
+        current = sent;
+      } else {
+        const clauses = sent
+          .split(/(?<=[，,;；、])\s*/)
+          .map((c) => c.trim())
+          .filter(Boolean);
+        for (const clause of clauses) {
+          if (clause.length > maxLen) {
+            for (let i = 0; i < clause.length; i += maxLen) {
+              chunks.push(clause.slice(i, i + maxLen));
+            }
+          } else if (!current) {
+            current = clause;
+          } else if (`${current} ${clause}`.length <= maxLen) {
+            current = `${current} ${clause}`.trim();
+          } else {
+            chunks.push(current);
+            current = clause;
+          }
+        }
+      }
+    } else if (`${current} ${sent}`.length <= maxLen) {
+      current = `${current} ${sent}`.trim();
+    } else {
+      chunks.push(current);
+      current = sent;
+    }
+  }
+
+  if (current) {
+    chunks.push(current);
+  }
+  return chunks;
+}
+
+function buildSpeechChunks(
+  rawText: string,
+  language: LanguageCode,
+  baseSpeed: number
+): SpeechChunk[] {
+  const paragraphs = rawText
+    .replace(/\r\n/g, '\n')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const chunks: SpeechChunk[] = [];
+  let pendingPauseMs = 0;
+  let pendingSpeedMult = 1.0;
+  let pendingGain = 1.0;
+
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx];
+    const tagMatches = Array.from(para.matchAll(EXPRESSION_TAG_REGEX));
+    let cursor = 0;
+
+    const pushPiece = (piece: string) => {
+      const cleaned = piece.replace(/\s{2,}/g, ' ').trim();
+      if (!cleaned) return;
+      const parts = splitLongCleanText(cleaned, language);
+      for (let sIdx = 0; sIdx < parts.length; sIdx++) {
+        if (chunks.length > 0 && pendingPauseMs > 0 && sIdx === 0) {
+          chunks[chunks.length - 1].pauseAfterMs = Math.max(
+            chunks[chunks.length - 1].pauseAfterMs,
+            pendingPauseMs
+          );
+          pendingPauseMs = 0;
+        }
+        chunks.push({
+          text: parts[sIdx],
+          speed: Number(Math.max(0.75, Math.min(1.35, baseSpeed * pendingSpeedMult)).toFixed(3)),
+          gain: pendingGain,
+          pauseAfterMs: 240,
+        });
+        pendingSpeedMult = 1.0;
+        pendingGain = 1.0;
+      }
+    };
+
+    for (const match of tagMatches) {
+      const idx = match.index ?? 0;
+      if (idx > cursor) {
+        pushPiece(para.slice(cursor, idx));
+      }
+      cursor = idx + match[0].length;
+      const tagId = match[0].slice(1, -1).toLowerCase();
+      if (tagId === 'short pause') {
+        pendingPauseMs = Math.max(pendingPauseMs, 320);
+      } else if (tagId === 'dramatic pause') {
+        pendingPauseMs = Math.max(pendingPauseMs, 650);
+      } else if (tagId === 'long pause') {
+        pendingPauseMs = Math.max(pendingPauseMs, 1050);
+      } else if (tagId === 'slows down' || tagId === 'thoughtful' || tagId === 'calm') {
+        pendingSpeedMult = 0.92;
+        pendingPauseMs = Math.max(pendingPauseMs, 240);
+      } else if (tagId === 'excited' || tagId === 'emphatic') {
+        pendingSpeedMult = 1.05;
+      } else if (tagId === 'whisper' || tagId === 'warm') {
+        pendingSpeedMult = 0.95;
+        pendingGain = 0.794;
+      } else if (tagId === 'serious' || tagId === 'curious' || tagId === 'smiling' || tagId === 'happy') {
+        pendingPauseMs = Math.max(pendingPauseMs, 180);
+      } else {
+        pendingPauseMs = Math.max(pendingPauseMs, 280);
+      }
+    }
+
+    if (cursor < para.length) {
+      pushPiece(para.slice(cursor));
+    }
+
+    if (chunks.length > 0 && pIdx < paragraphs.length - 1) {
+      chunks[chunks.length - 1].pauseAfterMs = Math.max(
+        chunks[chunks.length - 1].pauseAfterMs,
+        380
+      );
+    }
+  }
+
+  return chunks;
 }
 
 interface PendingJob {
@@ -114,7 +382,7 @@ class ArthurWorkerSession {
 
   private cleanupProcess(): void {
     const err = new Error(
-      this.lastStderr.trim() || 'Offline Arthur F5-TTS worker stopped unexpectedly.'
+      this.lastStderr.trim() || 'Offline F5-TTS worker stopped unexpectedly.'
     );
     for (const job of this.pending.values()) {
       job.reject(err);
@@ -175,7 +443,7 @@ class ArthurWorkerSession {
         if (!settled) {
           settled = true;
           this.shutdown();
-          rejectReady(new Error('Timed out loading Arthur F5-TTS offline model.'));
+          rejectReady(new Error('Timed out loading offline F5-TTS model.'));
         }
       }, 120_000);
 
@@ -213,7 +481,7 @@ class ArthurWorkerSession {
           if (!settled) {
             settled = true;
             clearTimeout(startupTimer);
-            rejectReady(new Error(msg.error || 'Failed to initialize Arthur F5-TTS worker.'));
+            rejectReady(new Error(msg.error || 'Failed to initialize offline F5-TTS worker.'));
           }
           return;
         }
@@ -225,7 +493,7 @@ class ArthurWorkerSession {
             if (msg.ok) {
               job.resolve();
             } else {
-              job.reject(new Error(msg.error || 'Arthur F5-TTS inference failed.'));
+              job.reject(new Error(msg.error || 'Offline F5-TTS inference failed.'));
             }
           }
         }
@@ -235,7 +503,7 @@ class ArthurWorkerSession {
         clearTimeout(startupTimer);
         if (!settled) {
           settled = true;
-          rejectReady(new Error(`Offline Arthur Python runtime failed: ${err.message}`));
+          rejectReady(new Error(`Offline Python runtime failed: ${err.message}`));
         }
         this.cleanupProcess();
       });
@@ -246,7 +514,7 @@ class ArthurWorkerSession {
           settled = true;
           rejectReady(
             new Error(
-              this.lastStderr.trim() || 'Offline Arthur worker exited before becoming ready.'
+              this.lastStderr.trim() || 'Offline F5-TTS worker exited before becoming ready.'
             )
           );
         }
@@ -256,7 +524,7 @@ class ArthurWorkerSession {
 
     await this.startPromise;
     if (!this.child) {
-      throw new Error('Offline Arthur worker is unavailable.');
+      throw new Error('Offline F5-TTS worker is unavailable.');
     }
     return this.child;
   }
@@ -267,6 +535,8 @@ class ArthurWorkerSession {
     outputFile: string;
     speed: number;
     nfeStep: number;
+    refWav?: string;
+    refText?: string;
   }): Promise<void> {
     const run = async () => {
       const child = await this.ensureReady(params.paths);
@@ -275,7 +545,7 @@ class ArthurWorkerSession {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
           this.pending.delete(id);
-          reject(new Error('Offline Arthur synthesis timed out.'));
+          reject(new Error('Offline voice synthesis timed out.'));
         }, 120_000);
 
         this.pending.set(id, {
@@ -296,6 +566,8 @@ class ArthurWorkerSession {
             outputFile: params.outputFile,
             speed: params.speed,
             nfeStep: params.nfeStep,
+            refWav: params.refWav,
+            refText: params.refText,
           }) + '\n';
         child.stdin.write(payload, 'utf8');
       });
@@ -323,53 +595,95 @@ export function shutdownArthurOfflineWorker(): void {
   workerSession.shutdown();
 }
 
-export async function synthesizeArthurOffline(params: {
+export async function synthesizeOfflineVoice(params: {
   text: string;
   language: LanguageCode;
   styleId: NarratorStyleId;
+  voiceName?: VoiceName;
 }): Promise<{ base64Audio: string; mimeType: string }> {
   const trimmed = params.text.replace(/\r\n/g, '\n').trim();
   if (!trimmed) {
-    throw new Error('Please enter text before generating offline Arthur audio.');
+    throw new Error('Please enter text before generating offline audio.');
   }
 
   const paths = resolveArthurOfflinePaths();
   if (!paths.ready) {
     throw new Error(
-      'Arthur offline voice clone bundle was not found in offline_voices/arthur.'
+      'Offline neural voice runtime was not found in offline_voices/arthur.'
     );
   }
 
   ensureCleanupHooks();
-  const cfg = STYLE_CONFIG[params.styleId] ?? STYLE_CONFIG.storyteller;
-  const tempWav = path.join(
-    os.tmpdir(),
-    `aveslution-arthur-f5-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.wav`
-  );
+  const cfg = STYLE_CONFIG[params.styleId] ?? STYLE_CONFIG.documentary;
+  const targetVoice = params.voiceName ?? 'ElderMan';
+  const voiceRef = resolveVoiceReferenceForWorker(paths, targetVoice, params.language);
+
+  const chunks = buildSpeechChunks(trimmed, params.language, cfg.speed);
+  if (chunks.length === 0) {
+    throw new Error('No speakable text found after parsing expression tags.');
+  }
+
+  const pcmSegments: Float32Array[] = [];
+  const tempFiles: string[] = [];
 
   try {
-    await workerSession.infer({
-      paths,
-      text: trimmed,
-      outputFile: tempWav,
-      speed: cfg.speed,
-      nfeStep: cfg.nfeStep,
-    });
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const tempWav = path.join(
+        os.tmpdir(),
+        `aveslution-f5-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}.wav`
+      );
+      tempFiles.push(tempWav);
 
-    if (!isNonEmptyFile(tempWav)) {
-      throw new Error('Offline Arthur synthesis produced an empty audio file.');
+      await workerSession.infer({
+        paths,
+        text: chunk.text,
+        outputFile: tempWav,
+        speed: chunk.speed,
+        nfeStep: cfg.nfeStep,
+        refWav: voiceRef.refWav,
+        refText: voiceRef.refText,
+      });
+
+      if (!isNonEmptyFile(tempWav)) {
+        throw new Error('Offline voice synthesis produced an empty audio chunk.');
+      }
+
+      const rawBytes = new Uint8Array(fs.readFileSync(tempWav));
+      const decoded = decodeWav(rawBytes);
+      let at24k =
+        decoded.sampleRate === 24000
+          ? decoded.samples
+          : resamplePcm(decoded.samples, decoded.sampleRate, 24000);
+
+      if (chunk.gain !== 1.0) {
+        const gained = new Float32Array(at24k.length);
+        for (let k = 0; k < at24k.length; k++) {
+          gained[k] = at24k[k] * chunk.gain;
+        }
+        at24k = gained;
+      }
+
+      const smoothed = applyEdgeFade(at24k, 24000, 10);
+      pcmSegments.push(smoothed);
+
+      if (i < chunks.length - 1 && chunk.pauseAfterMs > 0) {
+        const gapSamples = Math.round((24000 * chunk.pauseAfterMs) / 1000);
+        if (gapSamples > 0) {
+          pcmSegments.push(new Float32Array(gapSamples));
+        }
+      }
     }
 
-    const rawBytes = new Uint8Array(fs.readFileSync(tempWav));
-    const decoded = decodeWav(rawBytes);
+    const totalLen = pcmSegments.reduce((sum, seg) => sum + seg.length, 0);
+    const merged = new Float32Array(totalLen);
+    let offset = 0;
+    for (const seg of pcmSegments) {
+      merged.set(seg, offset);
+      offset += seg.length;
+    }
 
-    // Keep Arthur's exact cloned vocal timbre (no WSOLA pitch shift); only resample if needed, smooth edges & normalize to -1.0 dBFS
-    const at24k =
-      decoded.sampleRate === 24000
-        ? decoded.samples
-        : resamplePcm(decoded.samples, decoded.sampleRate, 24000);
-    const smoothed = applyEdgeFade(at24k, 24000, 10);
-    const mastered = normalizePeakPcm(smoothed, 0.891);
+    const mastered = normalizePeakPcm(merged, 0.891);
     const wavBytes = encodeWav(mastered, 24000);
 
     return {
@@ -377,10 +691,23 @@ export async function synthesizeArthurOffline(params: {
       mimeType: 'audio/wav',
     };
   } finally {
-    try {
-      if (fs.existsSync(tempWav)) fs.unlinkSync(tempWav);
-    } catch {
-      // Ignore temp cleanup failure
+    for (const file of tempFiles) {
+      try {
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      } catch {
+        // Ignore temp cleanup failure
+      }
     }
   }
+}
+
+export async function synthesizeArthurOffline(params: {
+  text: string;
+  language: LanguageCode;
+  styleId: NarratorStyleId;
+}): Promise<{ base64Audio: string; mimeType: string }> {
+  return synthesizeOfflineVoice({
+    ...params,
+    voiceName: 'ElderMan',
+  });
 }

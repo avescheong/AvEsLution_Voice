@@ -6,7 +6,7 @@ import http from 'http';
 import path from 'path';
 import { EMBEDDED_DIST } from '../generated/embeddedDist.ts';
 import { createApiApp, isConfiguredKey } from './createApiApp.ts';
-import { isArthurOfflineReady } from './offlineArthurTts.ts';
+import { isArthurOfflineReady, registerEmbeddedAssetResolver } from './offlineArthurTts.ts';
 
 function loadSidecarEnv(): void {
   const candidates = Array.from(
@@ -89,6 +89,7 @@ function openDefaultBrowser(url: string): void {
 
 async function startStandalone(): Promise<void> {
   loadSidecarEnv();
+  registerEmbeddedAssetResolver((routePath) => getEmbeddedAsset(routePath)?.body ?? null);
   const app = createApiApp();
 
   app.use((req, res, next) => {

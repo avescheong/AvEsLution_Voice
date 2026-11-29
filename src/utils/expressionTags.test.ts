@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  autoTagScriptOffline,
   buildOfflineProsodySegments,
   buildTaggedSpeechParts,
   countExpressionTags,
@@ -80,4 +81,27 @@ test('buildOfflineProsodySegments modulates rate, pitch, volume, and pauses for 
   assert.ok(segs[1].pauseBeforeMs >= 600, 'Dramatic pause should add silence before next segment');
   assert.ok(segs[1].rate > segs[0].rate, 'Excited segment should speak faster than whisper');
   assert.ok(segs[1].pitch > segs[0].pitch, 'Excited segment should have higher pitch than whisper');
+});
+
+test('autoTagScriptOffline inserts balanced EN and ZH tags without dropping original words', () => {
+  const enRaw =
+    'Stories carried us through centuries. Why does human cadence still move us? Because every pause creates room to feel.';
+  const enTagged = autoTagScriptOffline({
+    text: enRaw,
+    language: 'en',
+    styleId: 'documentary',
+    intensity: 'natural',
+  });
+  assert.ok(countExpressionTags(enTagged) >= 2);
+  assert.equal(stripExpressionTags(enTagged), enRaw);
+
+  const zhRaw = '会议探讨了科技与人文的结合。为什么关怀如此重要？因为温暖才是根本。';
+  const zhTagged = autoTagScriptOffline({
+    text: zhRaw,
+    language: 'zh',
+    styleId: 'documentary',
+    intensity: 'natural',
+  });
+  assert.ok(countExpressionTags(zhTagged) >= 2);
+  assert.equal(stripExpressionTags(zhTagged), zhRaw);
 });

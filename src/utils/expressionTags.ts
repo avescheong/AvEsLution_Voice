@@ -359,6 +359,7 @@ export function stripExpressionTags(text: string): string {
     .join('')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\s+([,.;!?。！？，；])/g, '$1')
+    .replace(/([。！？，；])\s+/g, '$1')
     .trim();
 }
 
@@ -544,4 +545,121 @@ export function buildOfflineProsodySegments(params: {
   }
 
   return segments;
+}
+
+const OFFLINE_STYLE_OPENING_TAG: Record<NarratorStyleId, string> = {
+  documentary: '[thoughtful]',
+  conversational: '[warm]',
+  news: '[serious]',
+  storyteller: '[thoughtful]',
+  calm: '[calm]',
+  commercial: '[smiling]',
+};
+
+/**
+ * Deterministic 100% offline Auto-tagger preserving every original word/character while
+ * inserting balanced pacing & acting tags when offline or when no API key is configured.
+ */
+export function autoTagScriptOffline(params: {
+  text: string;
+  language: LanguageCode;
+  styleId: NarratorStyleId;
+  intensity: AutoTagIntensity;
+}): string {
+  const cleanBase = params.text.trim();
+  if (!cleanBase) return '';
+  if (hasExpressionTags(cleanBase)) return cleanBase;
+
+  const maxTags =
+    params.intensity === 'subtle' ? 3 : params.intensity === 'expressive' ? 8 : 5;
+  const pivotEn = /\b(?:but|however|yet|suddenly|because|until|instead|actually|meanwhile)\b/i;
+  const pivotZh = /(?:然而|但是|不过|其实|突然|因此|直到|可是)/;
+  const takeawayEn = /\b(?:never|always|every|remember|finally|the secret|in truth|that is why)\b/i;
+  const takeawayZh = /(?:记住|其实真正|最重要的是|归根结底|正因如此|永远|终于)/;
+
+  const blocksRaw = cleanBase.split(/(\r?\n\s*\r?\n|\r?\n)/);
+  const blocks: Array<{ sep: string | null; sents: string[] }> = [];
+  const flatSentences: Array<{ bIdx: number; sIdx: number; sent: string }> = [];
+
+  for (let bIdx = 0; bIdx < blocksRaw.length; bIdx++) {
+    const block = blocksRaw[bIdx];
+    if (!block || /^\s+$/.test(block)) {
+      blocks.push({ sep: block, sents: [] });
+      continue;
+    }
+    const splitSents = block
+      .split(/(?<=[。！？!?\.])\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const sents = splitSents.length > 0 ? splitSents : [block.trim()];
+    blocks.push({ sep: null, sents: [...sents] });
+    for (let sIdx = 0; sIdx < sents.length; sIdx++) {
+      flatSentences.push({ bIdx, sIdx, sent: sents[sIdx] });
+    }
+  }
+
+  const totalSents = flatSentences.length;
+  if (totalSents === 0) return cleanBase;
+
+  let tagsAdded = 0;
+  let lastTaggedIdx = -2;
+
+  for (let flatIdx = 0; flatIdx < totalSents; flatIdx++) {
+    if (tagsAdded >= maxTags) break;
+    if (totalSents > 3 && flatIdx - lastTaggedIdx < 2 && flatIdx !== totalSents - 1) {
+      continue;
+    }
+
+    const { bIdx, sIdx, sent } = flatSentences[flatIdx];
+    const isPivot =
+      params.language === 'zh' ? pivotZh.test(sent) : pivotEn.test(sent);
+    const isQuestion = sent.endsWith('?') || sent.endsWith('？');
+    const hasEllipsis = sent.includes('...') || sent.includes('……');
+    const isTakeaway =
+      params.language === 'zh' ? takeawayZh.test(sent) : takeawayEn.test(sent);
+
+    let chosenTag: string | null = null;
+    if (flatIdx === 0) {
+      chosenTag = OFFLINE_STYLE_OPENING_TAG[params.styleId] ?? '[thoughtful]';
+    } else if (flatIdx === totalSents - 1 && totalSents >= 2) {
+      if (params.intensity === 'subtle') {
+        chosenTag = '[dramatic pause]';
+      } else if (params.styleId === 'calm') {
+        chosenTag = '[slows down]';
+      } else {
+        chosenTag = sent.length > 35 ? '[dramatic pause]' : '[emphatic]';
+      }
+    } else if (hasEllipsis) {
+      chosenTag = '[slows down]';
+    } else if (isQuestion) {
+      chosenTag = params.intensity === 'expressive' ? '[curious]' : '[short pause]';
+    } else if (isPivot) {
+      chosenTag =
+        params.styleId === 'documentary' || params.styleId === 'storyteller'
+          ? '[dramatic pause]'
+          : '[short pause]';
+    } else if (sIdx === 0 && bIdx > 0) {
+      chosenTag = '[short pause]';
+    } else if (isTakeaway && params.intensity !== 'subtle') {
+      chosenTag = '[emphatic]';
+    } else if (params.intensity === 'expressive' && totalSents >= 4) {
+      chosenTag = flatIdx % 2 === 1 ? '[warm]' : '[short pause]';
+    }
+
+    if (chosenTag) {
+      const tagSep = params.language === 'zh' ? '' : ' ';
+      blocks[bIdx].sents[sIdx] = `${chosenTag}${tagSep}${sent}`;
+      tagsAdded++;
+      lastTaggedIdx = flatIdx;
+    }
+  }
+
+  return blocks
+    .map((b) => {
+      if (b.sep !== null) return b.sep;
+      const joiner = params.language === 'zh' ? '' : ' ';
+      return b.sents.join(joiner);
+    })
+    .join('')
+    .trim();
 }

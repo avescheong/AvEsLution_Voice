@@ -15,6 +15,10 @@ import {
 } from '../utils/brandLogo.ts';
 import { getAccentPreset, normalizeThemePreferences } from '../utils/themeConfig.ts';
 import {
+  isBundledOfflineVoice,
+} from '../utils/offlineTts.ts';
+import {
+  autoTagScriptOffline,
   buildTaggedSpeechParts,
   EXPRESSION_TAGS,
   hasExpressionTags,
@@ -25,7 +29,8 @@ import {
 import {
   getAvailableOfflineVoices,
   isArthurOfflineReady,
-  synthesizeArthurOffline,
+  isOfflineNeuralVoiceSupported,
+  synthesizeOfflineVoice,
 } from './offlineArthurTts.ts';
 import {
   buildOfflineVoicePackZip,
@@ -106,6 +111,22 @@ function extractReadableError(error: unknown): string {
     // Not raw JSON
   }
   return raw || 'Unable to generate speech right now.';
+}
+
+function isNetworkOfflineError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('enotfound') ||
+    lower.includes('eai_again') ||
+    lower.includes('econnrefused') ||
+    lower.includes('etimedout') ||
+    lower.includes('ehostunreach') ||
+    lower.includes('enetunreach') ||
+    lower.includes('getaddrinfo') ||
+    lower.includes('fetch failed') ||
+    lower.includes('socket hang up') ||
+    lower.includes('network')
+  );
 }
 
 async function synthesizeWithRetry(params: {
@@ -410,6 +431,7 @@ export function createApiApp(): express.Express {
     res.json({
       status: 'ok',
       hasServerApiKey: isConfiguredKey(process.env.GEMINI_API_KEY),
+      hasOfflineNeuralEngine: isArthurOfflineReady(),
       offlineVoices,
     });
   });
@@ -547,6 +569,13 @@ export function createApiApp(): express.Express {
       const message = extractReadableError(error);
       console.error('[Translate Error]', message);
 
+      if (isNetworkOfflineError(message)) {
+        res.status(503).json({
+          error:
+            'Script translation requires internet access to reach Gemini Cloud. You can type or edit scripts offline directly.',
+        });
+        return;
+      }
       if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
         res.status(403).json({
           error:
@@ -565,44 +594,61 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/autotag', async (req, res) => {
-    try {
-      const body = req.body as {
-        text?: unknown;
-        language?: unknown;
-        styleId?: unknown;
-        intensity?: unknown;
-      };
+    const body = (req.body ?? {}) as {
+      text?: unknown;
+      language?: unknown;
+      styleId?: unknown;
+      intensity?: unknown;
+      preferOffline?: unknown;
+    };
 
-      const rawText = typeof body.text === 'string' ? body.text.trim() : '';
-      if (!rawText) {
-        res.status(400).json({ error: 'Please enter a script before running Auto-tag.' });
-        return;
-      }
-      if (rawText.length > 3500) {
-        res.status(400).json({
-          error: 'Script exceeds the 3,500 character limit for Auto-tag.',
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!rawText) {
+      res.status(400).json({ error: 'Please enter a script before running Auto-tag.' });
+      return;
+    }
+    if (rawText.length > 3500) {
+      res.status(400).json({
+        error: 'Script exceeds the 3,500 character limit for Auto-tag.',
+      });
+      return;
+    }
+
+    const language: LanguageCode =
+      typeof body.language === 'string' && ALLOWED_LANGUAGES.has(body.language as LanguageCode)
+        ? (body.language as LanguageCode)
+        : 'en';
+
+    const styleId: NarratorStyleId =
+      typeof body.styleId === 'string' && ALLOWED_STYLES.has(body.styleId as NarratorStyleId)
+        ? (body.styleId as NarratorStyleId)
+        : 'conversational';
+
+    const intensity: AutoTagIntensity =
+      body.intensity === 'subtle' ||
+      body.intensity === 'natural' ||
+      body.intensity === 'expressive'
+        ? body.intensity
+        : 'natural';
+
+    try {
+      const { key: apiKey } = resolveApiKey(req);
+      if (!apiKey || body.preferOffline === true) {
+        const taggedText = autoTagScriptOffline({
+          text: rawText,
+          language,
+          styleId,
+          intensity,
+        });
+        res.json({
+          taggedText: taggedText.slice(0, 3500),
+          intensity,
+          language,
+          engine: 'offline-local',
         });
         return;
       }
 
-      const language: LanguageCode =
-        typeof body.language === 'string' && ALLOWED_LANGUAGES.has(body.language as LanguageCode)
-          ? (body.language as LanguageCode)
-          : 'en';
-
-      const styleId: NarratorStyleId =
-        typeof body.styleId === 'string' && ALLOWED_STYLES.has(body.styleId as NarratorStyleId)
-          ? (body.styleId as NarratorStyleId)
-          : 'conversational';
-
-      const intensity: AutoTagIntensity =
-        body.intensity === 'subtle' ||
-        body.intensity === 'natural' ||
-        body.intensity === 'expressive'
-          ? body.intensity
-          : 'natural';
-
-      const { key: apiKey } = resolveApiKey(req);
       const result = await autoTagWithRetry({
         text: rawText,
         language,
@@ -615,10 +661,27 @@ export function createApiApp(): express.Express {
         taggedText: result.taggedText.slice(0, 3500),
         intensity,
         language,
+        engine: 'gemini-cloud',
       });
     } catch (error) {
       const message = extractReadableError(error);
       console.error('[Auto-tag Error]', message);
+
+      if (isNetworkOfflineError(message)) {
+        const taggedText = autoTagScriptOffline({
+          text: rawText,
+          language,
+          styleId,
+          intensity,
+        });
+        res.json({
+          taggedText: taggedText.slice(0, 3500),
+          intensity,
+          language,
+          engine: 'offline-local-fallback',
+        });
+        return;
+      }
 
       if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
         res.status(403).json({
@@ -638,44 +701,46 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/tts/generate', async (req, res) => {
+    const body = (req.body ?? {}) as {
+      text?: unknown;
+      language?: unknown;
+      voiceName?: unknown;
+      styleId?: unknown;
+      customNote?: unknown;
+      customPersona?: unknown;
+      preferOffline?: unknown;
+    };
+
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!rawText) {
+      res.status(400).json({ error: 'Please enter text before generating audio.' });
+      return;
+    }
+    if (rawText.length > 3500) {
+      res.status(400).json({
+        error: 'Script exceeds the 3,500 character limit per clip. Split longer text into chapters.',
+      });
+      return;
+    }
+
+    const language: LanguageCode =
+      typeof body.language === 'string' && ALLOWED_LANGUAGES.has(body.language as LanguageCode)
+        ? (body.language as LanguageCode)
+        : 'en';
+
+    const voiceName: VoiceName =
+      typeof body.voiceName === 'string' && ALLOWED_VOICES.has(body.voiceName as VoiceName)
+        ? (body.voiceName as VoiceName)
+        : 'Kore';
+
+    const styleId: NarratorStyleId =
+      typeof body.styleId === 'string' && ALLOWED_STYLES.has(body.styleId as NarratorStyleId)
+        ? (body.styleId as NarratorStyleId)
+        : 'documentary';
+
+    const canUseLocalNeural = isOfflineNeuralVoiceSupported(voiceName);
+
     try {
-      const body = req.body as {
-        text?: unknown;
-        language?: unknown;
-        voiceName?: unknown;
-        styleId?: unknown;
-        customNote?: unknown;
-        customPersona?: unknown;
-        preferOffline?: unknown;
-      };
-
-      const rawText = typeof body.text === 'string' ? body.text.trim() : '';
-      if (!rawText) {
-        res.status(400).json({ error: 'Please enter text before generating audio.' });
-        return;
-      }
-      if (rawText.length > 3500) {
-        res.status(400).json({
-          error: 'Script exceeds the 3,500 character limit per clip. Split longer text into chapters.',
-        });
-        return;
-      }
-
-      const language: LanguageCode =
-        typeof body.language === 'string' && ALLOWED_LANGUAGES.has(body.language as LanguageCode)
-          ? (body.language as LanguageCode)
-          : 'en';
-
-      const voiceName: VoiceName =
-        typeof body.voiceName === 'string' && ALLOWED_VOICES.has(body.voiceName as VoiceName)
-          ? (body.voiceName as VoiceName)
-          : 'Kore';
-
-      const styleId: NarratorStyleId =
-        typeof body.styleId === 'string' && ALLOWED_STYLES.has(body.styleId as NarratorStyleId)
-          ? (body.styleId as NarratorStyleId)
-          : 'documentary';
-
       const voiceProfile = getVoiceProfile(voiceName);
       const styleMeta = getNarratorStyle(styleId);
       const customPersona =
@@ -696,16 +761,18 @@ export function createApiApp(): express.Express {
       const styleInstruction = styleParts.join('. ');
 
       const { key: apiKey } = resolveApiKey(req);
-      const useOfflineArthur =
-        voiceName === 'ElderMan' &&
-        isArthurOfflineReady() &&
-        (!apiKey || body.preferOffline === true);
+      const shouldUseOffline =
+        canUseLocalNeural &&
+        (!apiKey ||
+          body.preferOffline === true ||
+          (isBundledOfflineVoice(voiceName) && body.preferOffline !== false));
 
-      if (useOfflineArthur) {
-        const offlineResult = await synthesizeArthurOffline({
-          text: stripExpressionTags(rawText) || rawText,
+      if (shouldUseOffline) {
+        const offlineResult = await synthesizeOfflineVoice({
+          text: rawText,
           language,
           styleId,
+          voiceName,
         });
         res.json({
           audioBase64: offlineResult.base64Audio,
@@ -713,7 +780,7 @@ export function createApiApp(): express.Express {
           language,
           voiceName,
           styleId,
-          engine: 'offline-arthur',
+          engine: voiceName === 'ElderMan' ? 'offline-arthur' : 'offline-f5-tts',
         });
         return;
       }
@@ -752,6 +819,35 @@ export function createApiApp(): express.Express {
     } catch (error) {
       const message = extractReadableError(error);
       console.error('[TTS Error]', message);
+
+      if (isNetworkOfflineError(message)) {
+        if (canUseLocalNeural) {
+          try {
+            const offlineResult = await synthesizeOfflineVoice({
+              text: rawText,
+              language,
+              styleId,
+              voiceName,
+            });
+            res.json({
+              audioBase64: offlineResult.base64Audio,
+              mimeType: offlineResult.mimeType,
+              language,
+              voiceName,
+              styleId,
+              engine: 'offline-f5-fallback',
+            });
+            return;
+          } catch (offlineErr) {
+            console.error('[TTS Offline Fallback Error]', extractReadableError(offlineErr));
+          }
+        }
+        res.status(503).json({
+          error:
+            'No internet connection to reach Gemini Cloud. Choose an Offline Ready voice (Arthur, Quentin, Clara, or Miles) for offline synthesis.',
+        });
+        return;
+      }
 
       if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
         res.status(403).json({

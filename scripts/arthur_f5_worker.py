@@ -74,17 +74,21 @@ def main() -> int:
             output_file = str(req.get("outputFile", "")).strip()
             speed = float(req.get("speed", 0.96))
             nfe_step = int(req.get("nfeStep", 32))
+            req_ref_wav = str(req.get("refWav", "") or "").strip() or ref_wav
+            req_ref_text = str(req.get("refText", "") or "").strip() or ref_text
 
             if not text:
                 raise ValueError("Empty generation text.")
             if not output_file:
                 raise ValueError("Missing outputFile path.")
+            if not os.path.isfile(req_ref_wav):
+                raise FileNotFoundError(f"Reference WAV not found: {req_ref_wav}")
 
             with contextlib.redirect_stdout(sys.stderr):
                 with torch.inference_mode():
                     model.infer(
-                        ref_file=ref_wav,
-                        ref_text=ref_text,
+                        ref_file=req_ref_wav,
+                        ref_text=req_ref_text,
                         gen_text=text,
                         show_info=lambda *a, **k: None,
                         progress=_NullProgress,

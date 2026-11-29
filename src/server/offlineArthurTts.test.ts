@@ -6,6 +6,7 @@ import {
   isArthurOfflineReady,
   shutdownArthurOfflineWorker,
   synthesizeArthurOffline,
+  synthesizeOfflineVoice,
 } from './offlineArthurTts.ts';
 
 after(() => {
@@ -58,6 +59,24 @@ test(
       text: '想当年那座老木码头还在的时候，镇上的渔民光听风声就知道什么时候涨潮。',
       language: 'zh',
       styleId: 'storyteller',
+    });
+
+    const bytes = base64ToUint8Array(result.base64Audio);
+    const decoded = decodeWav(bytes);
+    assert.equal(decoded.sampleRate, 24000);
+    assert.ok(decoded.durationSec > 1.5, `Expected >1.5s speech, got ${decoded.durationSec}`);
+  }
+);
+
+test(
+  'synthesizeOfflineVoice synthesizes Clara (OfflineFemale) on a custom Chinese script offline',
+  { timeout: 60_000, skip: !ARTHUR_READY },
+  async () => {
+    const result = await synthesizeOfflineVoice({
+      text: '[thoughtful] 核心讨论议题：将人工智能与人文关怀相结合，[short pause] 让科技充满温暖。',
+      language: 'zh',
+      styleId: 'documentary',
+      voiceName: 'OfflineFemale',
     });
 
     const bytes = base64ToUint8Array(result.base64Audio);

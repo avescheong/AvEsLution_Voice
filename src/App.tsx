@@ -118,6 +118,7 @@ export default function App() {
     'OfflineFemale',
     'OfflineMale',
   ]);
+  const [hasOfflineNeuralEngine, setHasOfflineNeuralEngine] = useState(false);
   const [preferOfflineArthur, setPreferOfflineArthur] = useState(true);
   const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
@@ -134,15 +135,26 @@ export default function App() {
     let mounted = true;
     fetch('/api/status')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { hasServerApiKey?: boolean; offlineVoices?: VoiceName[] } | null) => {
-        if (!mounted || !data) return;
-        if (typeof data.hasServerApiKey === 'boolean') {
-          setHasServerApiKey(data.hasServerApiKey);
+      .then(
+        (
+          data: {
+            hasServerApiKey?: boolean;
+            hasOfflineNeuralEngine?: boolean;
+            offlineVoices?: VoiceName[];
+          } | null
+        ) => {
+          if (!mounted || !data) return;
+          if (typeof data.hasServerApiKey === 'boolean') {
+            setHasServerApiKey(data.hasServerApiKey);
+          }
+          if (typeof data.hasOfflineNeuralEngine === 'boolean') {
+            setHasOfflineNeuralEngine(data.hasOfflineNeuralEngine);
+          }
+          if (Array.isArray(data.offlineVoices)) {
+            setOfflineVoices(data.offlineVoices);
+          }
         }
-        if (Array.isArray(data.offlineVoices)) {
-          setOfflineVoices(data.offlineVoices);
-        }
-      })
+      )
       .catch(() => {
         // Ignore status check error in offline mode
       });
@@ -372,6 +384,11 @@ export default function App() {
     setIsAutoTagging(true);
 
     try {
+      const preferOfflineTagging =
+        !hasApiKey ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        (preferOfflineArthur && (isBundledOfflineVoice(voiceName) || voiceName === 'ElderMan'));
+
       const response = await fetch('/api/autotag', {
         method: 'POST',
         headers: buildJsonApiHeaders(clientApiKey),
@@ -380,6 +397,7 @@ export default function App() {
           language,
           styleId,
           intensity,
+          preferOffline: preferOfflineTagging,
         }),
       });
       const payload = (await response.json()) as {
@@ -470,9 +488,9 @@ export default function App() {
         : null;
 
       // Smart Hybrid Routing for Bundled Offline Voices (Quentin, Clara, Miles):
-      // 1) Bundled style scripts run 100% offline with 0 API calls and full MP3/WAV export.
-      // 2) Custom scripts use real Gemini 3.8 Flash TTS with the voice's rich human persona when an API key is active,
-      //    falling back to local offline SpeechSynthesis only when no API key is configured.
+      // 1) Bundled style scripts run 100% offline instantly from static WAVs.
+      // 2) Custom scripts run locally on the F5-TTS neural engine whenever offline engine is active & preferred,
+      //    falling back to Gemini Cloud when cloud mode is selected, or Web Speech when no neural engine/key exists.
       if (!activeClone && isBundledOfflineVoice(voiceName)) {
         const matchedClip = findMatchingOfflineStyleClip(
           trimmed,
@@ -480,7 +498,13 @@ export default function App() {
           styleId,
           voiceName
         );
-        if (matchedClip || !hasApiKey) {
+        const preferLocalNeuralNow =
+          hasOfflineNeuralEngine &&
+          (!hasApiKey ||
+            preferOfflineArthur ||
+            (typeof navigator !== 'undefined' && navigator.onLine === false));
+
+        if (matchedClip || (!hasApiKey && !hasOfflineNeuralEngine)) {
           let wavBytes: Uint8Array;
           let durationSec: number;
           let sampleRate: number;
@@ -537,6 +561,10 @@ export default function App() {
           }
           return;
         }
+
+        if (preferLocalNeuralNow) {
+          // Proceed directly to /api/tts/generate with preferOffline: true
+        }
       }
 
       // Cloned voice offline fallback when no API key is present
@@ -584,11 +612,12 @@ export default function App() {
           : activeClone.dna.directorPersonaEn
         : undefined;
 
-      const useOfflineArthur =
+      const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const preferOfflineGeneration =
         !activeClone &&
-        targetVoiceName === 'ElderMan' &&
-        offlineVoices.includes('ElderMan') &&
-        (!hasApiKey || preferOfflineArthur);
+        ((targetVoiceName === 'ElderMan' && offlineVoices.includes('ElderMan')) ||
+          (isBundledOfflineVoice(targetVoiceName) && hasOfflineNeuralEngine)) &&
+        (!hasApiKey || preferOfflineArthur || isBrowserOffline);
 
       const response = await fetch('/api/tts/generate', {
         method: 'POST',
@@ -600,7 +629,7 @@ export default function App() {
           styleId,
           customNote: customNote.trim() || undefined,
           customPersona,
-          preferOffline: useOfflineArthur,
+          preferOffline: preferOfflineGeneration,
         }),
       });
 
@@ -905,6 +934,7 @@ export default function App() {
               hasApiKey={hasApiKey}
               clientApiKey={clientApiKey}
               offlineVoices={offlineVoices}
+              hasOfflineNeuralEngine={hasOfflineNeuralEngine}
               preferOfflineArthur={preferOfflineArthur}
               onPreferOfflineArthurChange={setPreferOfflineArthur}
               onUseArthurOffline={() => {
