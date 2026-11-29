@@ -173,6 +173,7 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
 | `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` (embeds all 48 offline voice clips) |
 | `bun run package:offline-voices` | Refresh `public/offline-voices/manifest.json` and build downloadable `.zip` packs in `releases/` |
+| `bun run package:release` | Build portable Windows release `.zip`, standalone `.exe`, offline packs, and `SHA256SUMS.txt` in `releases/` |
 | `bun run setup:offline-engine` | 1-command local install of Python PyTorch + F5-TTS + weights into `offline_voices/engine/` |
 | `bun run setup:arthur-offline` | Verify the local `offline_voices/engine/` and Arthur stem installation |
 | `bun test` | Run unit tests across `src/utils/*.test.ts` and `src/server/*.test.ts` |
@@ -185,6 +186,7 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 
 ```text
 AvEsLution_Voice/
+├── LICENSE                           # MIT License
 ├── agent.md                          # Guided Unlimited Offline Mode build guide & AI agent playbook
 ├── .gitattributes                    # Protects WAV/MP3/binary assets across OSes on GitHub
 ├── .github/workflows/
@@ -203,6 +205,7 @@ AvEsLution_Voice/
 │   ├── build-exe.ts                  # Bundles dist/ (incl. 48 offline WAVs) and compiles AvESLuTion_Voice.exe
 │   ├── install-arthur-offline.ts     # Verifies offline engine & Arthur stem paths
 │   ├── package-offline-voices.ts     # Refreshes manifest.json and builds downloadable offline voice ZIP packs
+│   ├── package-release.ts            # Packages full release bundle (Windows ZIP, .exe, offline packs & SHA256SUMS.txt)
 │   └── setup-offline-engine.ts       # 1-command cross-platform installer for offline_voices/engine/
 └── src/
     ├── App.tsx                       # Root state, Offline/Online mode, IndexedDB hydration & tab routing
@@ -236,3 +239,9 @@ AvEsLution_Voice/
         ├── voiceCloner.ts            # Autocorrelation F0 pitch/warmth/clarity Acoustic Voice DNA & IndexedDB store
         └── zipBuilder.ts             # Zero-dependency PKZIP archive builder with CRC-32 for offline voice packs
 ```
+
+---
+
+## License
+
+**AvESLuTion Voice** is released under the **[MIT License](LICENSE)**.

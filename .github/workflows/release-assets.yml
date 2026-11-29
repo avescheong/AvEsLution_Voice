@@ -78,11 +78,20 @@ jobs:
       - name: Build AvESLuTion_Voice.exe (with all 48 offline voices embedded)
         run: bun run build:exe
 
+      - name: Package portable Windows release bundle (.zip)
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF.Substring(10) } else { "v1.0.0" }
+          bun run scripts/package-release.ts --exe-bundle-only --tag $tag
+          python -m zipfile -t "releases/AvESLuTion-Voice-$tag-win-x64.zip"
+
       - name: Upload Windows executable artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-executable
-          path: AvESLuTion_Voice.exe
+          path: |
+            AvESLuTion_Voice.exe
+            releases/AvESLuTion-Voice-*-win-x64.zip
 
   publish-release:
     name: Create GitHub Release
@@ -118,6 +127,12 @@ jobs:
             echo "title=AvESLuTion Voice — Latest Build & Offline Voices" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum AvESLuTion-Voice-*-win-x64.zip AvESLuTion_Voice.exe AvESLuTion-Voice-Offline-*.zip manifest.json > SHA256SUMS.txt
+
       - name: Publish GitHub Release with Downloadable Assets
         uses: softprops/action-gh-release@v2
         with:
@@ -126,10 +141,11 @@ jobs:
           make_latest: true
           generate_release_notes: true
           body: |
-            ## Downloadable Assets — AvESLuTion Voice
+            ## Downloadable Assets — AvESLuTion Voice (${{ steps.tag.outputs.name }}) · MIT License
 
-            ### Standalone Desktop App
-            - **`AvESLuTion_Voice.exe`** — Portable Windows app with all 48 bilingual offline voice clips (**Quentin**, **Clara**, **Miles**, and **Arthur**) embedded inside.
+            ### Portable Windows Package & Standalone App
+            - **`AvESLuTion-Voice-*-win-x64.zip`** — Complete portable Windows release bundle (`AvESLuTion_Voice.exe`, MIT `LICENSE`, `README.md`, `agent.md`, `.env.example`, and clean Quentin/Arthur reference stems).
+            - **`AvESLuTion_Voice.exe`** — Single-file portable Windows executable with all **48 bilingual offline voice clips** (**Quentin**, **Clara**, **Miles**, and **Arthur**) embedded inside.
 
             ### Offline Voice Packs (24 kHz 16-bit Broadcast-Mastered WAV · `-16 LUFS`)
             - **`AvESLuTion-Voice-Offline-Voices-All.zip`** — Complete pack (all 48 EN/ZH style clips for Quentin, Clara, Miles & Arthur + clean reference stems + `manifest.json`).
@@ -137,8 +153,9 @@ jobs:
             - **`AvESLuTion-Voice-Offline-Clara.zip`** — Clara (Remastered Offline Female · Warm Midrange) EN/ZH style clips.
             - **`AvESLuTion-Voice-Offline-Miles.zip`** — Miles (Offline Male · Bright Resonance) EN/ZH style clips.
             - **`AvESLuTion-Voice-Offline-Arthur.zip`** — Arthur (Old Man · Aged Baritone) EN/ZH style clips + clean reference stem.
-            - **`manifest.json`** — Machine-readable catalog with file sizes and SHA-256 checksums.
+            - **`manifest.json`** & **`SHA256SUMS.txt`** — Machine-readable catalog and SHA-256 verification checksums.
           files: |
             release-assets/*.zip
             release-assets/manifest.json
             release-assets/AvESLuTion_Voice.exe
+            release-assets/SHA256SUMS.txt
