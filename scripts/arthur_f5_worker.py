@@ -18,7 +18,10 @@ def main() -> int:
     arthur_dir = os.path.abspath(sys.argv[1])
     ref_wav = os.path.join(arthur_dir, "arthur_ref.wav")
     ref_txt_path = os.path.join(arthur_dir, "arthur_ref.txt")
-    hf_cache = os.path.join(arthur_dir, "hf_cache")
+    env_hf = os.environ.get("HF_HOME", "").strip()
+    engine_hf = os.path.abspath(os.path.join(arthur_dir, "..", "engine", "hf_cache"))
+    legacy_hf = os.path.join(arthur_dir, "hf_cache")
+    hf_cache = env_hf or (engine_hf if os.path.isdir(engine_hf) else legacy_hf)
 
     os.environ["HF_HOME"] = hf_cache
     os.environ["HF_HUB_OFFLINE"] = "1"

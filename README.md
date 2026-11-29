@@ -102,18 +102,19 @@ All source code and **all offline voice assets** are tracked directly in Git (pr
 
 1. **Direct 1-Click Offline Voices ZIP (Right Inside GitHub)**:
    - Download the complete pre-packaged archive directly from the repository:
-     👉 **[`offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip`](offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip)** — includes all **36 broadcast-mastered `-16 LUFS` WAV clips** (`Quentin`, `Clara`, `Miles` across EN & ZH and all 6 narrator styles), clean **Quentin** EN & ZH reference stems, and `manifest.json`.
-   - Or browse individual audio files directly in [`public/offline-voices/`](public/offline-voices/) and [`offline_voices/quentin/`](offline_voices/quentin/).
+     👉 **[`offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip`](offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip)** — includes all **48 broadcast-mastered `-16 LUFS` WAV clips** (`Quentin`, `Clara`, `Miles`, and `Arthur` across EN & ZH and all 6 narrator styles), clean reference stems, and `manifest.json`.
+   - Or browse individual audio files directly in [`public/offline-voices/`](public/offline-voices/), [`offline_voices/quentin/`](offline_voices/quentin/), and [`offline_voices/arthur/`](offline_voices/arthur/).
 2. **Automated GitHub Releases (Published Automatically on Push to `main`)**:
-   - Every push to `main` (or any `v*` tag / manual **Actions → Run workflow**) automatically runs tests, builds `AvESLuTion_Voice.exe` (with all 36 offline voice clips embedded inside), and publishes/updates the **`latest`** GitHub Release with direct downloads for:
+   - Every push to `main` (or any `v*` tag / manual **Actions → Run workflow**) automatically runs tests, builds `AvESLuTion_Voice.exe` (with all 48 offline voice clips embedded inside), and publishes/updates the **`latest`** GitHub Release with direct downloads for:
      - `AvESLuTion-Voice-Offline-Voices-All.zip`
      - `AvESLuTion-Voice-Offline-Quentin.zip`
      - `AvESLuTion-Voice-Offline-Clara.zip`
      - `AvESLuTion-Voice-Offline-Miles.zip`
+     - `AvESLuTion-Voice-Offline-Arthur.zip`
      - `manifest.json` & `AvESLuTion_Voice.exe`
 3. **Clone / Pull Locally & Download Inside the App**:
-   - Run `git pull origin main` (or `git clone <your-repo-url>`) to sync everything locally, including all 36 WAV files and Quentin reference stems.
-   - In the running app (including standalone `.exe` and web preview), open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**), or **`manifest.json`** in one click.
+   - Run `git pull origin main` (or `git clone <your-repo-url>`) to sync everything locally, including all 48 WAV files and reference stems.
+   - In the running app (including standalone `.exe` and web preview), open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**, **Arthur**), or **`manifest.json`** in one click.
    - Locally, run `bun run package:offline-voices` to refresh `public/offline-voices/manifest.json` and rebuild all `.zip` packs.
 
 ---
@@ -121,9 +122,9 @@ All source code and **all offline voice assets** are tracked directly in Git (pr
 ## Offline Voice Assets & Gemini API Key
 
 ### Works Out of the Box (No API Key Required)
-- **36 Bundled Bilingual Offline Studio Clips (`public/offline-voices/`)**: Instant, studio-mastered EN & ZH audio across all 6 narrator styles for **Quentin**, **Clara**, and **Miles** with full MP3/WAV export.
-- **Instant Voice Cloner Lab**, **Broadcast Vocal Mastering DSP**, **WSOLA Speed/Pitch DSP**, **Microphone Recorder & Audio Upload**, **Stitch Library Clips**, **SRT/WAV/MP3 Exports**, and **Local Browser Speech Fallback**.
-- **Optional Local F5-TTS Worker (`Arthur — Old Man · Aged Baritone`)**: Powered by **F5-TTS v1 Base** on local CUDA GPU / CPU inside `offline_voices/arthur/` (`arthur_ref.wav` + `arthur_ref.txt`, cached weights, and isolated Python 3.11 venv). Clean EN/ZH reference stems for **Quentin** are also stored in `offline_voices/quentin/`. When running `AvESLuTion_Voice.exe`, keep the `offline_voices/` folder next to the `.exe` to retain local F5-TTS offline cloning.
+- **48 Bundled Bilingual Offline Studio Clips (`public/offline-voices/`)**: Instant, studio-mastered EN & ZH audio across all 6 narrator styles for **Quentin**, **Clara**, **Miles**, and **Arthur** (`Old Man · Aged Baritone`) with full MP3/WAV export.
+- **30-Tag Deterministic Offline Auto-Tag**, **Instant Voice Cloner Lab**, **Broadcast Vocal Mastering DSP**, **WSOLA Speed/Pitch DSP**, **Microphone Recorder & Audio Upload**, **Stitch Library Clips**, and **SRT/WAV/MP3 Exports**.
+- **Unlimited Custom Scripts Offline (`bun run setup:offline-engine`)**: Installs the shared **F5-TTS v1 Base** PyTorch (CUDA GPU or CPU) engine and model weights into `offline_voices/engine/` (excluded from Git via `.gitignore` because GitHub blocks files >100 MB and Python `venv/` is OS-specific). Once installed, **Arthur**, **Quentin**, **Clara**, and **Miles** all synthesize unlimited brand-new EN & 中文 custom scripts 100% offline. Keep `offline_voices/` next to `AvESLuTion_Voice.exe` when running the standalone executable.
 
 ### Enabling Cloud Neural Synthesis, AI Auto-Tag & EN ↔ ZH Translation
 To enable custom-script neural synthesis across all 14 built-in voices, custom cloned voice personas, AI **Auto-tag**, and **EN ↔ ZH Script Translation**, configure a Gemini API key using either method:
@@ -166,9 +167,10 @@ To enable custom-script neural synthesis across all 14 built-in voices, custom c
 | `bun run dev` | Start Express API + Vite dev middleware on `http://localhost:3000` |
 | `bun run build` | Build production frontend assets into `dist/` |
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
-| `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` (embeds all 36 offline voice clips) |
+| `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` (embeds all 48 offline voice clips) |
 | `bun run package:offline-voices` | Refresh `public/offline-voices/manifest.json` and build downloadable `.zip` packs in `releases/` |
-| `bun run setup:arthur-offline` | Verify the local offline Arthur F5-TTS voice clone asset installation |
+| `bun run setup:offline-engine` | 1-command local install of Python PyTorch + F5-TTS + weights into `offline_voices/engine/` |
+| `bun run setup:arthur-offline` | Verify the local `offline_voices/engine/` and Arthur stem installation |
 | `bun test` | Run unit tests across `src/utils/*.test.ts` and `src/server/*.test.ts` |
 | `bun run lint` | Run TypeScript type-checking (`tsc --noEmit`) |
 | `bun run clean` | Remove `dist/` build artifacts |
@@ -185,24 +187,27 @@ AvEsLution_Voice/
 ├── index.html                        # App shell, fonts, metadata & favicon link
 ├── server.ts                         # Dev/prod Express + Vite entry server
 ├── public/
-│   └── offline-voices/               # 36 pre-mastered EN/ZH WAV clips (Quentin, Clara, Miles) + manifest.json
+│   └── offline-voices/               # 48 pre-mastered EN/ZH WAV clips (Quentin, Clara, Miles, Arthur) + manifest.json
 ├── offline_voices/
-│   ├── README.md                     # Offline stems & optional Arthur F5-TTS guide
-│   └── quentin/                      # Clean EN & ZH reference WAV + transcript stems for Quentin
+│   ├── README.md                     # Offline stems & local F5-TTS engine guide
+│   ├── arthur/                       # Clean Arthur studio reference stem & transcript (0.44 MB)
+│   ├── quentin/                      # Clean EN & ZH reference WAV + transcript stems for Quentin
+│   └── engine/                       # (Local only, gitignored) Shared venv/ + hf_cache/ for unlimited custom scripts
 ├── scripts/
-│   ├── arthur_f5_worker.py           # Persistent warm CUDA/CPU F5-TTS worker for offline Arthur cloning
-│   ├── build-exe.ts                  # Bundles dist/ (incl. offline WAVs) and compiles AvESLuTion_Voice.exe
-│   ├── install-arthur-offline.ts     # Verifies offline Arthur F5-TTS assets and venv
-│   └── package-offline-voices.ts     # Refreshes manifest.json and builds downloadable offline voice ZIP packs
+│   ├── arthur_f5_worker.py           # Persistent warm CUDA/CPU F5-TTS worker for all 4 offline voices
+│   ├── build-exe.ts                  # Bundles dist/ (incl. 48 offline WAVs) and compiles AvESLuTion_Voice.exe
+│   ├── install-arthur-offline.ts     # Verifies offline engine & Arthur stem paths
+│   ├── package-offline-voices.ts     # Refreshes manifest.json and builds downloadable offline voice ZIP packs
+│   └── setup-offline-engine.ts       # 1-command cross-platform installer for offline_voices/engine/
 └── src/
-    ├── App.tsx                       # Root state, IndexedDB hydration, cloned voices & tab routing
+    ├── App.tsx                       # Root state, Offline/Online mode, IndexedDB hydration & tab routing
     ├── server/
     │   ├── createApiApp.ts           # Express API (/api/tts/generate, /api/autotag, /api/translate, /api/offline-voices/*, /api/status, /api/settings/verify-key)
-    │   ├── offlineArthurTts.ts       # Offline Arthur F5-TTS synthesis bridge & audio post-processing
+    │   ├── offlineArthurTts.ts       # Local F5-TTS synthesis bridge (Arthur, Quentin, Clara, Miles) & mastering
     │   ├── offlineVoicePacks.ts      # Offline voice manifest inventory & downloadable ZIP pack builder
     │   └── standalone.ts             # Embedded static asset server for Windows .exe
     ├── components/
-    │   ├── StudioView.tsx            # Script editor, Auto-tag & Beat Strip, voice/style & acoustic controls
+    │   ├── StudioView.tsx            # Dedicated Offline Studio vs Online Cloud switcher, Auto-tag & Beat Strip
     │   ├── VoiceClonerModal.tsx      # Instant Voice Cloner Lab (upload/mic/reference DNA extraction)
     │   ├── EpisodeComposer.tsx       # Multi-Voice Dialogue & Offline Clip Stitcher
     │   ├── WaveformPlayer.tsx        # Drag-scrubbing player, live mastering DSP, A/B compare, teleprompter & exports
@@ -218,7 +223,7 @@ AvEsLution_Voice/
         ├── audioProcessing.ts        # Broadcast Vocal Mastering EQ/comp/limiter, WSOLA speed/pitch & WAV/MP3 codecs
         ├── brandLogo.ts              # Dynamic SVG icon & AvESLuTion Voice lockup generators
         ├── episodeStitcher.ts        # Multi-rate PCM resampling, cross-fades & -1 dBFS mastering
-        ├── expressionTags.ts         # 19 Human Performance Tags, parser, narrative hints & SRT sanitizer
+        ├── expressionTags.ts         # 30 Human Performance Tags, offline Auto-tag, parser & SRT sanitizer
         ├── offlineTts.ts             # Bundled offline WAV asset lookup & Smart Hybrid Routing helpers
         ├── projectLogic.ts           # Tag-aware script stats, chapter splitter, SRT formatter & filtering
         ├── projectStore.ts           # IndexedDB persistence & calibration demo seeding

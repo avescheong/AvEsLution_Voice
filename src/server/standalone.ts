@@ -136,10 +136,10 @@ async function startStandalone(): Promise<void> {
   console.log('  AvESLuTion Voice — Text to Audio Studio');
   console.log(`  App URL : ${url}`);
   console.log(
-    `  Offline : Quentin, Clara & Miles (36 bilingual WAV clips embedded)${
+    `  Offline : Quentin, Clara, Miles & Arthur (48 bilingual WAV clips embedded)${
       arthurOffline
-        ? ' + Arthur (F5-TTS Clone Ready)'
-        : ' · Optional Arthur F5-TTS not found'
+        ? ' + F5-TTS Local Neural Engine Ready'
+        : ''
     }`
   );
   console.log(

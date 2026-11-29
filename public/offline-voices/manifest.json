@@ -1,9 +1,9 @@
 {
   "brand": "AvESLuTion Voice",
   "schemaVersion": 1,
-  "generatedAt": "2026-11-28T12:32:26.834Z",
-  "totalFiles": 40,
-  "totalBytes": 17125377,
+  "generatedAt": "2026-11-29T01:35:28.237Z",
+  "totalFiles": 50,
+  "totalBytes": 22767519,
   "packs": [
     {
       "key": "quentin",
@@ -11,8 +11,8 @@
       "name": "Quentin — Cloned Narrator & Educator",
       "subtitle": "Warm Baritone · EN & ZH · 6 Narrator Styles + Clean Reference Stems",
       "clipCount": 12,
-      "stemCount": 4,
-      "totalBytes": 5847057,
+      "stemCount": 0,
+      "totalBytes": 4879412,
       "files": [
         {
           "filename": "quentin-en-documentary.wav",
@@ -157,46 +157,6 @@
           "title": "昆汀离线克隆 — 燃情高潮",
           "bytes": 404042,
           "sha256": "3cc69f7c787c626f7128e9dfa78ad994a3aa33738925339f10b6dc958382e0d3"
-        },
-        {
-          "filename": "quentin_ref.wav",
-          "repoPath": "offline_voices/quentin/quentin_ref.wav",
-          "kind": "reference-stem",
-          "voiceKey": "quentin",
-          "language": "en",
-          "title": "Quentin Clean Reference Stem (English)",
-          "bytes": 604878,
-          "sha256": "9c766e5da89474e28e513c9db824e1e356011a55121f1f359d43ede1378b1831"
-        },
-        {
-          "filename": "quentin_ref.txt",
-          "repoPath": "offline_voices/quentin/quentin_ref.txt",
-          "kind": "transcript",
-          "voiceKey": "quentin",
-          "language": "en",
-          "title": "Quentin Reference Transcript (English)",
-          "bytes": 191,
-          "sha256": "9dd482df46e98452066bfcf8da38020a4af1670ebe54d8612b4e7f26e6291c05"
-        },
-        {
-          "filename": "quentin_ref_zh.wav",
-          "repoPath": "offline_voices/quentin/quentin_ref_zh.wav",
-          "kind": "reference-stem",
-          "voiceKey": "quentin",
-          "language": "zh",
-          "title": "Quentin Clean Reference Stem (Mandarin Chinese)",
-          "bytes": 362478,
-          "sha256": "eb8c2abccd07588cf2d71465054f68ae8ae9231367efe752045fe41b03125ab8"
-        },
-        {
-          "filename": "quentin_ref_zh.txt",
-          "repoPath": "offline_voices/quentin/quentin_ref_zh.txt",
-          "kind": "transcript",
-          "voiceKey": "quentin",
-          "language": "zh",
-          "title": "Quentin Reference Transcript (Mandarin Chinese)",
-          "bytes": 98,
-          "sha256": "d94b471742c9aa716fe40fc9da613fcc5518a14d5e1550d3b06b7081cce85290"
         }
       ]
     },
@@ -507,6 +467,181 @@
           "title": "迈尔斯离线男声 — 广告解说",
           "bytes": 455358,
           "sha256": "277259c0151e0bbc28c4b23cc70ae0835223daf2a10ff84a2d75000b34089162"
+        }
+      ]
+    },
+    {
+      "key": "arthur",
+      "voiceId": "ElderMan",
+      "name": "Arthur — Old Man · Aged Baritone",
+      "subtitle": "Seasoned Gravitas & Raspy Authority · EN & ZH · 6 Narrator Styles",
+      "clipCount": 12,
+      "stemCount": 2,
+      "totalBytes": 6609787,
+      "files": [
+        {
+          "filename": "arthur-en-documentary.wav",
+          "repoPath": "public/offline-voices/arthur-en-documentary.wav",
+          "publicUrl": "/offline-voices/arthur-en-documentary.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "documentary",
+          "title": "Arthur Aged Baritone — Documentary",
+          "bytes": 524332,
+          "sha256": "27b2d69315a4c60984b191745251c05f057068301760d17c50db67dd5865524a"
+        },
+        {
+          "filename": "arthur-en-conversational.wav",
+          "repoPath": "public/offline-voices/arthur-en-conversational.wav",
+          "publicUrl": "/offline-voices/arthur-en-conversational.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "conversational",
+          "title": "Arthur Aged Baritone — Conversational",
+          "bytes": 419372,
+          "sha256": "70dcc1640acf0db8bc598c6e6579ddd2f606fda32ff8a50cc47c150bfdd4936a"
+        },
+        {
+          "filename": "arthur-en-news.wav",
+          "repoPath": "public/offline-voices/arthur-en-news.wav",
+          "publicUrl": "/offline-voices/arthur-en-news.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "news",
+          "title": "Arthur Aged Baritone — News Anchor",
+          "bytes": 471596,
+          "sha256": "f10956e637294b1dadf640f83af3329ff0de5d4cc6d3c213e71493f08efc060c"
+        },
+        {
+          "filename": "arthur-en-storyteller.wav",
+          "repoPath": "public/offline-voices/arthur-en-storyteller.wav",
+          "publicUrl": "/offline-voices/arthur-en-storyteller.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "storyteller",
+          "title": "Arthur Aged Baritone — Storyteller",
+          "bytes": 545324,
+          "sha256": "5b7ccf9a5508bb015a2693f7dc514ab38c1cc60c65321f35706b651e97814491"
+        },
+        {
+          "filename": "arthur-en-calm.wav",
+          "repoPath": "public/offline-voices/arthur-en-calm.wav",
+          "publicUrl": "/offline-voices/arthur-en-calm.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "calm",
+          "title": "Arthur Aged Baritone — Calm & Meditative",
+          "bytes": 576556,
+          "sha256": "2ccb7bacf6a3b51ba0e15cbdbe643c12fe04f48900570229068b6b64337bf26c"
+        },
+        {
+          "filename": "arthur-en-commercial.wav",
+          "repoPath": "public/offline-voices/arthur-en-commercial.wav",
+          "publicUrl": "/offline-voices/arthur-en-commercial.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "en",
+          "styleId": "commercial",
+          "title": "Arthur Aged Baritone — Commercial",
+          "bytes": 516652,
+          "sha256": "8531a53f087c1b993e4fc5955e41601db0449e15316da9f07e95c731ad7ba3fc"
+        },
+        {
+          "filename": "arthur-zh-documentary.wav",
+          "repoPath": "public/offline-voices/arthur-zh-documentary.wav",
+          "publicUrl": "/offline-voices/arthur-zh-documentary.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "documentary",
+          "title": "亚瑟沉稳男低音 — 纪录片旁白",
+          "bytes": 562732,
+          "sha256": "fa66003fa008dd9a7e11a943af55e63e10f77d3e77f30bd12c8796af27f0fc83"
+        },
+        {
+          "filename": "arthur-zh-conversational.wav",
+          "repoPath": "public/offline-voices/arthur-zh-conversational.wav",
+          "publicUrl": "/offline-voices/arthur-zh-conversational.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "conversational",
+          "title": "亚瑟沉稳男低音 — 自然对话",
+          "bytes": 466476,
+          "sha256": "89fcff6f3bccd8ee8a6b435f2e4cc847f67b5352cfb3a879180f4e54ba5b53ea"
+        },
+        {
+          "filename": "arthur-zh-news.wav",
+          "repoPath": "public/offline-voices/arthur-zh-news.wav",
+          "publicUrl": "/offline-voices/arthur-zh-news.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "news",
+          "title": "亚瑟沉稳男低音 — 新闻播报",
+          "bytes": 494124,
+          "sha256": "d2aded1ef9d207a708bb2e16731d355603ada32c5ea3035d1e009e0c829dcf29"
+        },
+        {
+          "filename": "arthur-zh-storyteller.wav",
+          "repoPath": "public/offline-voices/arthur-zh-storyteller.wav",
+          "publicUrl": "/offline-voices/arthur-zh-storyteller.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "storyteller",
+          "title": "亚瑟沉稳男低音 — 有声书讲述",
+          "bytes": 574508,
+          "sha256": "bebf74656c6e26b59048490f9b0ae9f9a596c8ca3152e6bb4cbbcc9972e4e1c5"
+        },
+        {
+          "filename": "arthur-zh-calm.wav",
+          "repoPath": "public/offline-voices/arthur-zh-calm.wav",
+          "publicUrl": "/offline-voices/arthur-zh-calm.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "calm",
+          "title": "亚瑟沉稳男低音 — 舒缓冥想",
+          "bytes": 534572,
+          "sha256": "6afa2873a1439320b4cc7e9c07e84841c16d054aea8503d8d011712ef1907211"
+        },
+        {
+          "filename": "arthur-zh-commercial.wav",
+          "repoPath": "public/offline-voices/arthur-zh-commercial.wav",
+          "publicUrl": "/offline-voices/arthur-zh-commercial.wav",
+          "kind": "style-clip",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "styleId": "commercial",
+          "title": "亚瑟沉稳男低音 — 广告解说",
+          "bytes": 457772,
+          "sha256": "54bdcdf096f5918381f596d9cb77d08d9c80fe04c4a239915a1a5063a38869c2"
+        },
+        {
+          "filename": "arthur_ref.wav",
+          "repoPath": "offline_voices/arthur/arthur_ref.wav",
+          "kind": "reference-stem",
+          "voiceKey": "arthur",
+          "language": "en",
+          "title": "Arthur Studio Reference Stem (Aged Baritone)",
+          "bytes": 465678,
+          "sha256": "bd62eafd5b3ddd81de6cbf783fe0fa612bdd055de6d9b0a6f30212f6b708f475"
+        },
+        {
+          "filename": "arthur_ref.txt",
+          "repoPath": "offline_voices/arthur/arthur_ref.txt",
+          "kind": "transcript",
+          "voiceKey": "arthur",
+          "language": "en",
+          "title": "Arthur Reference Transcript",
+          "bytes": 93,
+          "sha256": "1cb583bf9cd7c490ced77366b238c1b85604de2bc6c4dcc44d70a4031893d21b"
         }
       ]
     }

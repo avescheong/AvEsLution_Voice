@@ -1,4 +1,5 @@
 import {
+  OFFLINE_ARTHUR_CLIPS,
   OFFLINE_FEMALE_CLIPS,
   OFFLINE_MALE_CLIPS,
   OFFLINE_QUENTIN_CLIPS,
@@ -6,7 +7,7 @@ import {
 } from './offlineTts';
 import { buildZipArchive, type ZipEntryInput } from './zipBuilder';
 
-export type ClientOfflinePackKey = 'all' | 'quentin' | 'clara' | 'miles';
+export type ClientOfflinePackKey = 'all' | 'quentin' | 'clara' | 'miles' | 'arthur';
 
 export function getClientOfflinePackFilename(pack: ClientOfflinePackKey): string {
   switch (pack) {
@@ -16,6 +17,8 @@ export function getClientOfflinePackFilename(pack: ClientOfflinePackKey): string
       return 'AvESLuTion-Voice-Offline-Clara.zip';
     case 'miles':
       return 'AvESLuTion-Voice-Offline-Miles.zip';
+    case 'arthur':
+      return 'AvESLuTion-Voice-Offline-Arthur.zip';
     default:
       return 'AvESLuTion-Voice-Offline-Voices-All.zip';
   }
@@ -29,8 +32,15 @@ function getClipsForPack(pack: ClientOfflinePackKey): OfflineStyleClip[] {
       return OFFLINE_FEMALE_CLIPS;
     case 'miles':
       return OFFLINE_MALE_CLIPS;
+    case 'arthur':
+      return OFFLINE_ARTHUR_CLIPS;
     default:
-      return [...OFFLINE_QUENTIN_CLIPS, ...OFFLINE_FEMALE_CLIPS, ...OFFLINE_MALE_CLIPS];
+      return [
+        ...OFFLINE_QUENTIN_CLIPS,
+        ...OFFLINE_FEMALE_CLIPS,
+        ...OFFLINE_MALE_CLIPS,
+        ...OFFLINE_ARTHUR_CLIPS,
+      ];
   }
 }
 

@@ -2100,7 +2100,7 @@ export function StudioView({
               </div>
             )}
 
-            {!activeClone && (generationMode === 'offline' || isBundledOfflineVoice(voiceName) || (voiceName === 'ElderMan' && offlineVoices.includes('ElderMan'))) && (
+            {!activeClone && (generationMode === 'offline' || isBundledOfflineVoice(voiceName)) && (
               <div
                 className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[11px] ${
                   generationMode === 'offline'

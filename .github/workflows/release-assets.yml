@@ -50,6 +50,7 @@ jobs:
           python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Quentin.zip
           python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Clara.zip
           python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Miles.zip
+          python3 -m zipfile -t releases/AvESLuTion-Voice-Offline-Arthur.zip
 
       - name: Upload Offline Voice Packs artifact
         uses: actions/upload-artifact@v4
@@ -74,7 +75,7 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Build AvESLuTion_Voice.exe (with all 36 offline voices embedded)
+      - name: Build AvESLuTion_Voice.exe (with all 48 offline voices embedded)
         run: bun run build:exe
 
       - name: Upload Windows executable artifact

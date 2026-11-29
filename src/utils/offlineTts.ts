@@ -4,7 +4,11 @@ import {
   stripExpressionTags,
 } from './expressionTags';
 
-export type OfflineBundledVoiceId = 'OfflineQuentin' | 'OfflineFemale' | 'OfflineMale';
+export type OfflineBundledVoiceId =
+  | 'OfflineQuentin'
+  | 'OfflineFemale'
+  | 'OfflineMale'
+  | 'ElderMan';
 
 export function isBundledOfflineVoice(
   voiceName: VoiceName
@@ -12,7 +16,8 @@ export function isBundledOfflineVoice(
   return (
     voiceName === 'OfflineQuentin' ||
     voiceName === 'OfflineFemale' ||
-    voiceName === 'OfflineMale'
+    voiceName === 'OfflineMale' ||
+    voiceName === 'ElderMan'
   );
 }
 
@@ -290,9 +295,97 @@ export const OFFLINE_QUENTIN_CLIPS: OfflineStyleClip[] = [
   },
 ];
 
+export const OFFLINE_ARTHUR_CLIPS: OfflineStyleClip[] = [
+  {
+    language: 'en',
+    styleId: 'documentary',
+    title: 'Arthur Aged Baritone — Documentary',
+    text: 'Long before steel bridges crossed the strait, wooden lighthouses guided weary sailors safely past the shoals.',
+    url: '/offline-voices/arthur-en-documentary.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'conversational',
+    title: 'Arthur Aged Baritone — Conversational',
+    text: 'Pull up a chair by the window, friend. A good story never hurries, and neither should we.',
+    url: '/offline-voices/arthur-en-conversational.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'news',
+    title: 'Arthur Aged Baritone — News Anchor',
+    text: 'Good evening. Tonight marks fifty years since the old clock tower first chimed above the harbor square.',
+    url: '/offline-voices/arthur-en-news.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'storyteller',
+    title: 'Arthur Aged Baritone — Storyteller',
+    text: 'The old watchmaker held the brass gear to the lantern light, knowing every patient turn brings tomorrow closer.',
+    url: '/offline-voices/arthur-en-storyteller.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'calm',
+    title: 'Arthur Aged Baritone — Calm & Meditative',
+    text: 'Listen to the quiet tick of the room. Let each unhurried breath settle your thoughts like still evening water.',
+    url: '/offline-voices/arthur-en-calm.wav',
+  },
+  {
+    language: 'en',
+    styleId: 'commercial',
+    title: 'Arthur Aged Baritone — Commercial',
+    text: 'Craft timeless narration with AvESLuTion Voice. Deep seasoned warmth and rich character, ready in seconds offline.',
+    url: '/offline-voices/arthur-en-commercial.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'documentary',
+    title: '亚瑟沉稳男低音 — 纪录片旁白',
+    text: '早在跨海大桥建成之前，老灯塔守望了这片海域整整半个世纪，见证过无数归帆的夜晚。',
+    url: '/offline-voices/arthur-zh-documentary.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'conversational',
+    title: '亚瑟沉稳男低音 — 自然对话',
+    text: '来，坐下喝杯热茶吧，老朋友。好故事从来不急着赶路，咱们慢慢往下听。',
+    url: '/offline-voices/arthur-zh-conversational.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'news',
+    title: '亚瑟沉稳男低音 — 新闻播报',
+    text: '各位听众晚上好。今晚带您回顾海港老钟楼半个世纪以来的声音记忆与城市变迁。',
+    url: '/offline-voices/arthur-zh-news.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'storyteller',
+    title: '亚瑟沉稳男低音 — 有声书讲述',
+    text: '老钟表匠借着油灯仔细擦拭黄铜齿轮，他知道每一次耐心的校准，都在唤醒沉睡的时光。',
+    url: '/offline-voices/arthur-zh-storyteller.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'calm',
+    title: '亚瑟沉稳男低音 — 舒缓冥想',
+    text: '放慢呼吸，听一听夜晚安静的风声，让心绪像沉静的湖水一样渐渐平稳下来。',
+    url: '/offline-voices/arthur-zh-calm.wav',
+  },
+  {
+    language: 'zh',
+    styleId: 'commercial',
+    title: '亚瑟沉稳男低音 — 广告解说',
+    text: '体验 AvESLuTion Voice，赋予作品厚重沉稳的长者质感，双语离线直出高清人声！',
+    url: '/offline-voices/arthur-zh-commercial.wav',
+  },
+];
+
 export function getOfflineClipsForVoice(
   voiceId: OfflineBundledVoiceId = 'OfflineFemale'
 ): OfflineStyleClip[] {
+  if (voiceId === 'ElderMan') return OFFLINE_ARTHUR_CLIPS;
   if (voiceId === 'OfflineQuentin') return OFFLINE_QUENTIN_CLIPS;
   return voiceId === 'OfflineMale' ? OFFLINE_MALE_CLIPS : OFFLINE_FEMALE_CLIPS;
 }
@@ -332,11 +425,13 @@ export async function loadOfflineStyleWavBytes(
   const res = await fetch(clip.url);
   if (!res.ok) {
     const label =
-      voiceId === 'OfflineQuentin'
-        ? 'Quentin cloned'
-        : voiceId === 'OfflineMale'
-          ? 'offline male'
-          : 'offline female';
+      voiceId === 'ElderMan'
+        ? 'Arthur aged baritone'
+        : voiceId === 'OfflineQuentin'
+          ? 'Quentin cloned'
+          : voiceId === 'OfflineMale'
+            ? 'offline male'
+            : 'offline female';
     throw new Error(`Could not load bundled ${label} voice clip.`);
   }
   const buf = await res.arrayBuffer();

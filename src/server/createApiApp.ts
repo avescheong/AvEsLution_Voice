@@ -426,7 +426,13 @@ export function createApiApp(): express.Express {
   app.get('/api/status', (_req, res) => {
     const serverOffline = getAvailableOfflineVoices();
     const offlineVoices: VoiceName[] = Array.from(
-      new Set<VoiceName>(['OfflineQuentin', 'OfflineFemale', 'OfflineMale', ...serverOffline])
+      new Set<VoiceName>([
+        'OfflineQuentin',
+        'OfflineFemale',
+        'OfflineMale',
+        'ElderMan',
+        ...serverOffline,
+      ])
     );
     res.json({
       status: 'ok',

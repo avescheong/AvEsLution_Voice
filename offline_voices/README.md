@@ -1,24 +1,33 @@
-# AvESLuTion Voice — Offline Voice Reference Stems
+# AvESLuTion Voice — Offline Voice Assets & Local Engine Layout
 
-This directory stores clean, reusable reference stems for offline voice cloning and local F5-TTS synthesis.
+This directory cleanly separates **small, GitHub-friendly voice assets** (tracked in Git) from the **shared local GPU/CPU neural runtime** (kept locally and excluded via `.gitignore`).
 
-## Included in This Repository (Ready to Download)
+## Tracked in GitHub (Clean & Lean)
 
-- **1-Click Complete Offline Voices Pack**: [`AvESLuTion-Voice-Offline-Voices-All.zip`](AvESLuTion-Voice-Offline-Voices-All.zip) — contains all 36 broadcast-mastered EN & ZH WAV clips for **Quentin**, **Clara**, and **Miles**, plus the clean **Quentin** EN/ZH reference stems and `manifest.json`.
+- **`AvESLuTion-Voice-Offline-Voices-All.zip`** (~21.75 MB) — Complete offline pack containing all **48 broadcast-mastered `-16 LUFS` 24 kHz WAV clips** (`Quentin`, `Clara`, `Miles`, and `Arthur` across EN & ZH and all 6 narrator styles), reference stems, and `manifest.json`.
+- **`arthur/`** (`0.44 MB`):
+  - `arthur_ref.wav` & `arthur_ref.txt` — Clean Arthur (Old Man · Aged Baritone) reference stem and transcript.
+- **`quentin/`** (`~0.5 MB`):
+  - `quentin_ref.wav` & `quentin_ref.txt` — Clean English reference stem and transcript.
+  - `quentin_ref_zh.wav` & `quentin_ref_zh.txt` — Clean Mandarin Chinese reference stem and transcript.
 
-### `quentin/` — Quentin (Narrator & Educator · Warm Baritone)
-- `quentin_ref.wav` & `quentin_ref.txt` — Clean English reference audio stem and transcript.
-- `quentin_ref_zh.wav` & `quentin_ref_zh.txt` — Clean Mandarin Chinese reference audio stem and transcript.
+All 48 individual WAV clips and `manifest.json` live in [`../public/offline-voices/`](../public/offline-voices/).
 
-All 36 broadcast-mastered `-16 LUFS` 24 kHz mono WAV style clips for **Quentin**, **Clara**, and **Miles** (English & Mandarin Chinese across all 6 narrator styles) are tracked in [`../public/offline-voices/`](../public/offline-voices/) alongside [`manifest.json`](../public/offline-voices/manifest.json).
+---
 
-## Optional Local F5-TTS Runtime (`arthur/`)
+## Local Unlimited Custom-Script Engine (`engine/`, Excluded from Git)
 
-If you run the optional local CUDA/CPU F5-TTS worker for **Arthur (Old Man · Aged Baritone)**, place your local runtime inside `offline_voices/arthur/`:
-- `arthur_ref.wav` & `arthur_ref.txt` — Reference audio and transcript.
-- `venv/` & `hf_cache/` — Local Python 3.11 environment and cached HuggingFace weights (automatically excluded from Git by `.gitignore` due to multi-gigabyte model weights).
+If you want to generate **unlimited brand-new custom scripts 100% offline** (Arthur, Quentin, Clara & Miles), the shared F5-TTS v1 Base engine runs locally from:
+- `offline_voices/engine/venv/` — OS-specific Python 3.11 PyTorch (CUDA or CPU) + `f5-tts` virtual environment (~5.7 GB)
+- `offline_voices/engine/hf_cache/` — Pre-cached `F5TTS_v1_Base` & `vocos-mel-24khz` model weights (~1.34 GB)
 
-Verify an Arthur local installation anytime with:
+GitHub rejects files over 100 MB (and Python `venv/` environments are tied to your OS/Python install path), so any user who clones the repo can install `offline_voices/engine/` once in 1 command:
+
+```powershell
+bun run setup:offline-engine
+```
+
+Verify an existing local engine anytime with:
 ```powershell
 bun run setup:arthur-offline
 ```

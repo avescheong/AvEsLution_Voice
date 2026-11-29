@@ -133,6 +133,7 @@ export default function App() {
     'OfflineQuentin',
     'OfflineFemale',
     'OfflineMale',
+    'ElderMan',
   ]);
   const [hasOfflineNeuralEngine, setHasOfflineNeuralEngine] = useState(false);
   const [preferOfflineArthur, setPreferOfflineArthur] = useState(true);
@@ -241,8 +242,7 @@ export default function App() {
           setLanguage(latest.language);
           if (
             getInitialGenerationMode() === 'offline' &&
-            !isBundledOfflineVoice(latest.voiceName) &&
-            latest.voiceName !== 'ElderMan'
+            !isBundledOfflineVoice(latest.voiceName)
           ) {
             setVoiceName('OfflineQuentin');
           } else {

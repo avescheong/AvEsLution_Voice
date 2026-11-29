@@ -115,52 +115,69 @@ function isNonEmptyFile(filePath: string): boolean {
 }
 
 export function resolveArthurOfflinePaths(): ArthurPathsResult {
-  const candidates: string[] = [];
+  const voiceDirs: string[] = [];
   const envDir = process.env.AVESLUTION_OFFLINE_VOICES_DIR?.trim();
   if (envDir) {
-    candidates.push(path.join(envDir, 'arthur'));
-    candidates.push(envDir);
+    voiceDirs.push(envDir);
+    voiceDirs.push(path.dirname(envDir));
   }
-  candidates.push(path.join(path.dirname(process.execPath), 'offline_voices', 'arthur'));
-  candidates.push(path.join(process.cwd(), 'offline_voices', 'arthur'));
-  candidates.push(path.resolve(import.meta.dirname, '..', '..', 'offline_voices', 'arthur'));
+  voiceDirs.push(path.join(path.dirname(process.execPath), 'offline_voices'));
+  voiceDirs.push(path.join(process.cwd(), 'offline_voices'));
+  voiceDirs.push(path.resolve(import.meta.dirname, '..', '..', 'offline_voices'));
 
-  const seen = new Set<string>();
+  const seenRoots = new Set<string>();
   const envPython = process.env.AVESLUTION_ARTHUR_PYTHON?.trim();
 
-  for (const arthurDir of candidates) {
-    const resolved = path.resolve(arthurDir);
-    if (seen.has(resolved)) continue;
-    seen.add(resolved);
+  for (const rawVoiceDir of voiceDirs) {
+    const voiceRoot = path.resolve(rawVoiceDir);
+    if (seenRoots.has(voiceRoot)) continue;
+    seenRoots.add(voiceRoot);
+
+    const engineDir = path.join(voiceRoot, 'engine');
+    const arthurDir = fs.existsSync(path.join(voiceRoot, 'arthur_ref.wav'))
+      ? voiceRoot
+      : path.join(voiceRoot, 'arthur');
 
     const pythonCandidates = [
       ...(envPython ? [envPython] : []),
-      path.join(resolved, 'venv', 'bin', 'python'),
-      path.join(resolved, 'venv', 'bin', 'python3'),
-      path.join(resolved, 'venv', 'Scripts', 'python.exe'),
+      path.join(engineDir, 'venv', 'bin', 'python'),
+      path.join(engineDir, 'venv', 'bin', 'python3'),
+      path.join(engineDir, 'venv', 'Scripts', 'python.exe'),
+      path.join(arthurDir, 'venv', 'bin', 'python'),
+      path.join(arthurDir, 'venv', 'bin', 'python3'),
+      path.join(arthurDir, 'venv', 'Scripts', 'python.exe'),
     ];
     const pythonExe = pythonCandidates.find(isNonEmptyFile);
-    const refWav = path.join(resolved, 'arthur_ref.wav');
-    const refTxt = path.join(resolved, 'arthur_ref.txt');
-    const hfCacheDir = path.join(resolved, 'hf_cache');
+    const refWav = path.join(arthurDir, 'arthur_ref.wav');
+    const refTxt = path.join(arthurDir, 'arthur_ref.txt');
+
+    const hfCandidates = [
+      ...(process.env.AVESLUTION_HF_CACHE?.trim() ? [process.env.AVESLUTION_HF_CACHE.trim()] : []),
+      path.join(engineDir, 'hf_cache'),
+      path.join(arthurDir, 'hf_cache'),
+    ];
+    const hfCacheDir = hfCandidates.find((dir) => fs.existsSync(path.join(dir, 'hub')));
 
     const workerCandidates = [
       path.resolve(import.meta.dirname, '..', '..', 'scripts', 'arthur_f5_worker.py'),
-      path.resolve(resolved, '..', '..', 'scripts', 'arthur_f5_worker.py'),
-      path.join(resolved, 'arthur_f5_worker.py'),
+      path.join(path.dirname(process.execPath), 'scripts', 'arthur_f5_worker.py'),
+      path.join(process.cwd(), 'scripts', 'arthur_f5_worker.py'),
+      path.resolve(voiceRoot, '..', 'scripts', 'arthur_f5_worker.py'),
+      path.join(engineDir, 'arthur_f5_worker.py'),
+      path.join(arthurDir, 'arthur_f5_worker.py'),
     ];
     const workerScript = workerCandidates.find(isNonEmptyFile);
 
     if (
       pythonExe &&
       workerScript &&
+      hfCacheDir &&
       isNonEmptyFile(refWav) &&
-      isNonEmptyFile(refTxt) &&
-      fs.existsSync(hfCacheDir)
+      isNonEmptyFile(refTxt)
     ) {
       return {
         ready: true,
-        arthurDir: resolved,
+        arthurDir,
         pythonExe,
         workerScript,
         refWav,

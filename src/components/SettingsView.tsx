@@ -390,17 +390,13 @@ export function SettingsView({
             <div>
               <span className="font-semibold text-slate-900">Permanent Offline Voice Assets: </span>
               <span className="text-slate-600">
-                Quentin (Cloned Narrator &amp; Educator + EN/ZH Reference Stems), Clara (Offline
-                Female · Remastered Warm Midrange), &amp; Miles (Offline Male · Bright Resonance) —
-                EN &amp; ZH, All 6 Styles
-                {offlineVoices.includes('ElderMan')
-                  ? ' · Arthur (Old Man · Aged Baritone)'
-                  : ''}
+                Quentin (Narrator &amp; Educator + Stems), Clara (Offline Female), Miles (Offline
+                Male), &amp; Arthur (Old Man · Aged Baritone) — EN &amp; ZH, All 6 Styles
               </span>
             </div>
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
               {offlineVoices.includes('ElderMan')
-                ? 'Quentin, Clara, Miles & Arthur Ready'
+                ? 'Quentin, Clara, Miles & Arthur Ready (48 Clips + Stems)'
                 : 'Quentin, Clara & Miles Ready (36 Clips + Stems)'}
             </span>
           </div>
@@ -462,6 +458,19 @@ export function SettingsView({
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
               )}
               <span>Miles Pack (.zip)</span>
+            </button>
+            <button
+              type="button"
+              disabled={downloadingPack !== null}
+              onClick={() => void handleDownloadOfflinePack('arthur')}
+              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            >
+              {downloadingPack === 'arthur' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Arthur Pack (.zip)</span>
             </button>
             <button
               type="button"

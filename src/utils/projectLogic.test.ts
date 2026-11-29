@@ -10,6 +10,7 @@ import {
   findMatchingOfflineStyleClip,
   getOfflineStyleClip,
   isBundledOfflineVoice,
+  OFFLINE_ARTHUR_CLIPS,
   OFFLINE_FEMALE_CLIPS,
   OFFLINE_MALE_CLIPS,
   OFFLINE_QUENTIN_CLIPS,
@@ -398,6 +399,26 @@ test('Quentin cloned offline voice profile and all 12 EN/ZH clips are configured
       assert.equal(clip.url, `/offline-voices/quentin-${lang}-${style.id}.wav`);
       const matched = findMatchingOfflineStyleClip(clip.text, lang, style.id, 'OfflineQuentin');
       assert.ok(matched, `Expected exact offline match for quentin-${lang}-${style.id}`);
+    }
+  }
+});
+
+test('Arthur offline aged baritone voice profile and all 12 EN/ZH clips are configured', () => {
+  const arthur = VOICE_PROFILES.find((v) => v.id === 'ElderMan');
+  assert.ok(arthur, 'Expected ElderMan (Arthur) voice profile');
+  assert.equal(arthur.name, 'Arthur');
+  assert.equal(arthur.gender, 'Male');
+  assert.equal(isBundledOfflineVoice('ElderMan'), true);
+  assert.equal(OFFLINE_ARTHUR_CLIPS.length, 12);
+
+  for (const lang of ['en', 'zh'] as const) {
+    for (const style of NARRATOR_STYLES) {
+      const clip = getOfflineStyleClip(lang, style.id, 'ElderMan');
+      assert.equal(clip.language, lang);
+      assert.equal(clip.styleId, style.id);
+      assert.equal(clip.url, `/offline-voices/arthur-${lang}-${style.id}.wav`);
+      const matched = findMatchingOfflineStyleClip(clip.text, lang, style.id, 'ElderMan');
+      assert.ok(matched, `Expected exact offline match for arthur-${lang}-${style.id}`);
     }
   }
 });

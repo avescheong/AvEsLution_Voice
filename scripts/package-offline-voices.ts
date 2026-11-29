@@ -27,7 +27,7 @@ console.log(
 const shouldWriteZips = !process.argv.includes('--manifest-only');
 if (shouldWriteZips) {
   fs.mkdirSync(RELEASES_DIR, { recursive: true });
-  const packs: OfflinePackKey[] = ['all', 'quentin', 'clara', 'miles'];
+  const packs: OfflinePackKey[] = ['all', 'quentin', 'clara', 'miles', 'arthur'];
   for (const packKey of packs) {
     const result = buildOfflineVoicePackZip(packKey, ROOT_DIR);
     const outPath = path.join(RELEASES_DIR, result.filename);

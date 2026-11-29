@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
+  OFFLINE_ARTHUR_CLIPS,
   OFFLINE_FEMALE_CLIPS,
   OFFLINE_MALE_CLIPS,
   OFFLINE_QUENTIN_CLIPS,
@@ -9,14 +10,14 @@ import {
 } from '../utils/offlineTts.ts';
 import { buildZipArchive, type ZipEntryInput } from '../utils/zipBuilder.ts';
 
-export type OfflinePackKey = 'all' | 'quentin' | 'clara' | 'miles';
+export type OfflinePackKey = 'all' | 'quentin' | 'clara' | 'miles' | 'arthur';
 
 export interface OfflinePackFileEntry {
   filename: string;
   repoPath: string;
   publicUrl?: string;
   kind: 'style-clip' | 'reference-stem' | 'transcript';
-  voiceKey: 'quentin' | 'clara' | 'miles';
+  voiceKey: 'quentin' | 'clara' | 'miles' | 'arthur';
   language?: 'en' | 'zh';
   styleId?: string;
   title?: string;
@@ -25,8 +26,8 @@ export interface OfflinePackFileEntry {
 }
 
 export interface OfflinePackSummary {
-  key: 'quentin' | 'clara' | 'miles';
-  voiceId: 'OfflineQuentin' | 'OfflineFemale' | 'OfflineMale';
+  key: 'quentin' | 'clara' | 'miles' | 'arthur';
+  voiceId: 'OfflineQuentin' | 'OfflineFemale' | 'OfflineMale' | 'ElderMan';
   name: string;
   subtitle: string;
   clipCount: number;
@@ -64,7 +65,7 @@ function sha256Hex(buffer: Uint8Array): string {
 
 function collectStyleClips(
   rootDir: string,
-  voiceKey: 'quentin' | 'clara' | 'miles',
+  voiceKey: 'quentin' | 'clara' | 'miles' | 'arthur',
   clips: OfflineStyleClip[]
 ): OfflinePackFileEntry[] {
   const results: OfflinePackFileEntry[] = [];
@@ -144,11 +145,56 @@ function collectQuentinReferenceStems(rootDir: string): OfflinePackFileEntry[] {
   return results;
 }
 
+function collectArthurReferenceStems(rootDir: string): OfflinePackFileEntry[] {
+  const stemDir = path.join(rootDir, 'offline_voices', 'arthur');
+  if (!fs.existsSync(stemDir)) return [];
+
+  const stemSpecs: Array<{
+    filename: string;
+    language: 'en' | 'zh';
+    kind: 'reference-stem' | 'transcript';
+    title: string;
+  }> = [
+    {
+      filename: 'arthur_ref.wav',
+      language: 'en',
+      kind: 'reference-stem',
+      title: 'Arthur Studio Reference Stem (Aged Baritone)',
+    },
+    {
+      filename: 'arthur_ref.txt',
+      language: 'en',
+      kind: 'transcript',
+      title: 'Arthur Reference Transcript',
+    },
+  ];
+
+  const results: OfflinePackFileEntry[] = [];
+  for (const spec of stemSpecs) {
+    const absPath = path.join(stemDir, spec.filename);
+    if (!fs.existsSync(absPath)) continue;
+    const data = fs.readFileSync(absPath);
+    results.push({
+      filename: spec.filename,
+      repoPath: `offline_voices/arthur/${spec.filename}`,
+      kind: spec.kind,
+      voiceKey: 'arthur',
+      language: spec.language,
+      title: spec.title,
+      bytes: data.byteLength,
+      sha256: sha256Hex(data),
+    });
+  }
+  return results;
+}
+
 export function buildOfflineVoicesManifest(rootDir = resolveProjectRoot()): OfflineVoicesManifest {
   const quentinClips = collectStyleClips(rootDir, 'quentin', OFFLINE_QUENTIN_CLIPS);
   const quentinStems = collectQuentinReferenceStems(rootDir);
   const claraClips = collectStyleClips(rootDir, 'clara', OFFLINE_FEMALE_CLIPS);
   const milesClips = collectStyleClips(rootDir, 'miles', OFFLINE_MALE_CLIPS);
+  const arthurClips = collectStyleClips(rootDir, 'arthur', OFFLINE_ARTHUR_CLIPS);
+  const arthurStems = collectArthurReferenceStems(rootDir);
 
   const packs: OfflinePackSummary[] = [
     {
@@ -181,6 +227,16 @@ export function buildOfflineVoicesManifest(rootDir = resolveProjectRoot()): Offl
       totalBytes: milesClips.reduce((sum, f) => sum + f.bytes, 0),
       files: milesClips,
     },
+    {
+      key: 'arthur',
+      voiceId: 'ElderMan',
+      name: 'Arthur — Old Man · Aged Baritone',
+      subtitle: 'Seasoned Gravitas & Raspy Authority · EN & ZH · 6 Narrator Styles',
+      clipCount: arthurClips.length,
+      stemCount: arthurStems.length,
+      totalBytes: [...arthurClips, ...arthurStems].reduce((sum, f) => sum + f.bytes, 0),
+      files: [...arthurClips, ...arthurStems],
+    },
   ];
 
   const totalFiles = packs.reduce((sum, p) => sum + p.files.length, 0);
@@ -197,7 +253,13 @@ export function buildOfflineVoicesManifest(rootDir = resolveProjectRoot()): Offl
 }
 
 export function isOfflinePackKey(value: unknown): value is OfflinePackKey {
-  return value === 'all' || value === 'quentin' || value === 'clara' || value === 'miles';
+  return (
+    value === 'all' ||
+    value === 'quentin' ||
+    value === 'clara' ||
+    value === 'miles' ||
+    value === 'arthur'
+  );
 }
 
 export function getOfflinePackArchiveFilename(packKey: OfflinePackKey): string {
@@ -208,6 +270,8 @@ export function getOfflinePackArchiveFilename(packKey: OfflinePackKey): string {
       return 'AvESLuTion-Voice-Offline-Clara.zip';
     case 'miles':
       return 'AvESLuTion-Voice-Offline-Miles.zip';
+    case 'arthur':
+      return 'AvESLuTion-Voice-Offline-Arthur.zip';
     default:
       return 'AvESLuTion-Voice-Offline-Voices-All.zip';
   }
