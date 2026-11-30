@@ -1,5 +1,7 @@
 # AvESLuTion Voice — Text to Audio Studio
 
+> 🌐 **Part of the [avescheong Unified Ecosystem Hub](https://avescheong.github.io/GitHub_Aves_Cheong/)** — explore the live interactive map, 3D Cosmos, and all connected projects.
+
 **AvESLuTion Voice** is a bilingual (**English & Mandarin Chinese**) text-to-audio, voice cloning, multi-voice dialogue, and broadcast audio mastering studio. It combines **14 built-in voices** (including **4 bundled offline studio voices** with **48 pre-mastered WAVs** plus an optional shared **Unlimited Offline Neural Engine**), an **Instant Voice Cloner Lab**, **30 Human Performance Auto-Tags**, real-time **Broadcast Vocal Mastering DSP**, and local IndexedDB project persistence.
 
 ---
