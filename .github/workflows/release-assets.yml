@@ -131,6 +131,7 @@ jobs:
         shell: bash
         run: |
           cd release-assets
+          find . -mindepth 2 -type f -exec mv -f {} . \;
           sha256sum AvESLuTion-Voice-*-win-x64.zip AvESLuTion_Voice.exe AvESLuTion-Voice-Offline-*.zip manifest.json > SHA256SUMS.txt
 
       - name: Publish GitHub Release with Downloadable Assets
