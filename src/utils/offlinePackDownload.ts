@@ -1,3 +1,4 @@
+import { resolvePublicAssetUrl } from './assetUrl';
 import {
   OFFLINE_ARTHUR_CLIPS,
   OFFLINE_FEMALE_CLIPS,
@@ -92,7 +93,7 @@ export async function downloadOfflineVoicePack(
   const entries: ZipEntryInput[] = [];
 
   for (const clip of clips) {
-    const clipRes = await fetch(clip.url);
+    const clipRes = await fetch(resolvePublicAssetUrl(clip.url));
     if (!clipRes.ok) {
       throw new Error(`Could not fetch bundled audio clip: ${clip.url}`);
     }
@@ -105,7 +106,7 @@ export async function downloadOfflineVoicePack(
   }
 
   try {
-    const manifestRes = await fetch('/offline-voices/manifest.json');
+    const manifestRes = await fetch(resolvePublicAssetUrl('/offline-voices/manifest.json'));
     if (manifestRes.ok) {
       const manifestBuf = await manifestRes.arrayBuffer();
       entries.push({
@@ -130,7 +131,7 @@ export async function downloadOfflineVoicePack(
 
 export async function downloadOfflineVoicesManifest(): Promise<string> {
   const filename = 'aveslution-offline-voices-manifest.json';
-  const res = await fetch('/offline-voices/manifest.json');
+  const res = await fetch(resolvePublicAssetUrl('/offline-voices/manifest.json'));
   if (!res.ok) {
     throw new Error('Offline voices manifest.json could not be loaded.');
   }

@@ -6,6 +6,21 @@
 
 ---
 
+## Online Interactive Demo (GitHub Pages)
+
+Preview the browser UI at:
+👉 **https://avescheong.github.io/AvEsLution_Voice/**
+
+> [!IMPORTANT]
+> **Demo Only — Download & Install Required for Full Product:** Because GitHub Pages is static-only with no local Python/PyTorch GPU backend, the hosted page is an **interactive preview only** and **cannot be used as the full product as intended**. Offline voices on the web demo fall back to pre-recorded sample WAV files or basic browser speech and are **not** the same as the real local neural voice engine. To use AvESLuTion Voice as intended, download and install the desktop app from [GitHub Releases](https://github.com/avescheong/AvEsLution_Voice/releases/latest) or run locally from source (`bun run setup:offline-engine`).
+
+- **What the Web Demo Lets You Preview**: Explore the Studio UI, audition the **48 pre-recorded `-16 LUFS` WAV sample clips** (`Quentin`, `Clara`, `Miles`, `Arthur`), test **30-tag offline Auto-Tag**, **Broadcast Mastering DSP**, **Speed & Pitch**, **Mic Recording**, **Acoustic Voice DNA analysis**, **Clip Stitching**, and **MP3 / WAV / SRT** export.
+- **Optional Cloud Voices (BYOK)**: Open **Settings → Gemini Speech & Translation Engine** and paste your own [Google AI Studio](https://aistudio.google.com/apikey) key to test Gemini cloud voices, AI Director Auto-Tag, and EN ↔ ZH translation directly from the browser. Your key stays in your browser's `localStorage`.
+- **Explore More Products (Eco Hub)**: Visit [AvESLuTion Eco Hub](https://avescheong.github.io/GitHub_Aves_Cheong/) (`https://avescheong.github.io/GitHub_Aves_Cheong/`) to browse other tools and apps.
+- **Enable Hosting on Your Fork**: In your GitHub repository go to **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**; `.github/workflows/deploy-pages.yml` automatically builds and publishes every push to `main`.
+
+---
+
 ## Key Features
 
 ### 1. Single Narrator Studio, Dedicated Offline/Online Modes & 14 Built-In EN/ZH Voices

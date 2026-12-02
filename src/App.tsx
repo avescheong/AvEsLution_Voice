@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { AlertTriangle, Download, Home, Plus } from 'lucide-react';
+import { LandingPage, type LandingLaunchPreset } from './components/LandingPage';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
@@ -18,11 +19,16 @@ import {
   type VoiceName,
 } from './types/audio';
 import {
-  buildJsonApiHeaders,
   clearClientApiKey,
   loadClientApiKey,
   saveClientApiKey,
 } from './utils/apiKeyStore';
+import {
+  autoTagScriptApi,
+  fetchBackendStatus,
+  generateSpeechApi,
+  translateScriptApi,
+} from './utils/studioApiClient';
 import {
   base64ToUint8Array,
   computeWaveformPeaks,
@@ -32,6 +38,7 @@ import {
 import type { AutoTagIntensity } from './utils/expressionTags';
 import {
   findMatchingOfflineStyleClip,
+  getOfflineStyleClip,
   isBundledOfflineVoice,
   loadOfflineStyleWavBytes,
 } from './utils/offlineTts';
@@ -64,6 +71,19 @@ import {
 
 const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
 
+const HASH_TAB_SET = new Set<AppTab>(['studio', 'projects', 'voices', 'settings']);
+
+function parseRouteFromHash(): { showLanding: boolean; tab: AppTab } {
+  if (typeof window === 'undefined') {
+    return { showLanding: true, tab: 'studio' };
+  }
+  const raw = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (HASH_TAB_SET.has(raw as AppTab)) {
+    return { showLanding: false, tab: raw as AppTab };
+  }
+  return { showLanding: true, tab: 'studio' };
+}
+
 function getInitialGenerationMode(): 'offline' | 'online' {
   try {
     const saved = localStorage.getItem('aveslution_voice_generation_mode');
@@ -75,7 +95,9 @@ function getInitialGenerationMode(): 'offline' | 'online' {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('studio');
+  const initialRoute = parseRouteFromHash();
+  const [showLanding, setShowLanding] = useState<boolean>(initialRoute.showLanding);
+  const [activeTab, setActiveTab] = useState<AppTab>(initialRoute.tab);
   const [projects, setProjects] = useState<ProjectWithAudio[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [isRecorderOpen, setIsRecorderOpen] = useState(false);
@@ -128,6 +150,7 @@ export default function App() {
 
   const [theme, setTheme] = useState<ThemePreferences>(() => loadSavedTheme());
   const [hasServerApiKey, setHasServerApiKey] = useState(false);
+  const [isStaticWebMode, setIsStaticWebMode] = useState(false);
   const [clientApiKey, setClientApiKey] = useState<string>(() => loadClientApiKey());
   const [offlineVoices, setOfflineVoices] = useState<VoiceName[]>([
     'OfflineQuentin',
@@ -146,34 +169,80 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [activeTab]);
+  }, [activeTab, showLanding]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = parseRouteFromHash();
+      setShowLanding(next.showLanding);
+      setActiveTab(next.tab);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const handleSelectTab = (tab: AppTab) => {
+    setShowLanding(false);
+    setActiveTab(tab);
+    const targetHash = `#${tab}`;
+    if (typeof window !== 'undefined' && window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  };
+
+  const handleGoHome = () => {
+    setShowLanding(true);
+    if (typeof window !== 'undefined' && window.location.hash !== '#home') {
+      window.location.hash = '#home';
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleLaunchStudio = (preset?: LandingLaunchPreset) => {
+    if (preset) {
+      setActiveClonedVoiceId(null);
+      const nextLang = preset.language ?? language;
+      const nextStyle = preset.styleId ?? styleId;
+      if (preset.language) {
+        setLanguage(preset.language);
+      }
+      if (preset.styleId) {
+        setStyleId(preset.styleId);
+      }
+      if (preset.voiceName) {
+        setVoiceName(preset.voiceName);
+        if (isBundledOfflineVoice(preset.voiceName)) {
+          if (preset.loadSampleText) {
+            const clip = getOfflineStyleClip(nextLang, nextStyle, preset.voiceName);
+            setTitle(clip.title);
+            setText(clip.text);
+          }
+          if (!hasApiKey) {
+            handleGenerationModeChange('offline');
+          }
+        } else {
+          handleGenerationModeChange('online');
+        }
+      }
+      setValidationError(null);
+      setGenerationError(null);
+      setTranslationError(null);
+    }
+    handleSelectTab(preset?.tab ?? 'studio');
+  };
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            hasServerApiKey?: boolean;
-            hasOfflineNeuralEngine?: boolean;
-            offlineVoices?: VoiceName[];
-          } | null
-        ) => {
-          if (!mounted || !data) return;
-          if (typeof data.hasServerApiKey === 'boolean') {
-            setHasServerApiKey(data.hasServerApiKey);
-          }
-          if (typeof data.hasOfflineNeuralEngine === 'boolean') {
-            setHasOfflineNeuralEngine(data.hasOfflineNeuralEngine);
-          }
-          if (Array.isArray(data.offlineVoices)) {
-            setOfflineVoices(data.offlineVoices);
-          }
-        }
-      )
+    fetchBackendStatus()
+      .then((status) => {
+        if (!mounted) return;
+        setIsStaticWebMode(!status.backendAvailable);
+        setHasServerApiKey(status.hasServerApiKey);
+        setHasOfflineNeuralEngine(status.hasOfflineNeuralEngine);
+        setOfflineVoices(status.offlineVoices);
+      })
       .catch(() => {
-        // Ignore status check error in offline mode
+        if (mounted) setIsStaticWebMode(true);
       });
     return () => {
       mounted = false;
@@ -286,7 +355,7 @@ export default function App() {
     setPitchSemitones(record.dna.recommendedPitchShift);
     setValidationError(null);
     setGenerationError(null);
-    setActiveTab('studio');
+    handleSelectTab('studio');
   };
 
   const handleSelectClonedVoice = (id: string | null) => {
@@ -331,7 +400,7 @@ export default function App() {
     setAutoTagError(null);
     setLastAutoTagUndo(null);
     setActiveProjectId(null);
-    setActiveTab('studio');
+    handleSelectTab('studio');
   };
 
   const handleToggleAutoTranslate = (next: boolean) => {
@@ -372,26 +441,13 @@ export default function App() {
     setIsTranslating(true);
 
     try {
-      const response = await fetch('/api/translate', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(clientApiKey),
-        body: JSON.stringify({
-          text: trimmed,
-          title: title.trim() || undefined,
-          sourceLanguage,
-          targetLanguage,
-        }),
+      const payload = await translateScriptApi({
+        text: trimmed,
+        title: title.trim() || undefined,
+        sourceLanguage,
+        targetLanguage,
+        clientApiKey,
       });
-
-      const payload = (await response.json()) as {
-        translatedText?: string;
-        translatedTitle?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.translatedText) {
-        throw new Error(payload.error || 'Translation failed. Please try again.');
-      }
 
       setLastTranslationUndo(snapshot);
       setText(payload.translatedText);
@@ -441,24 +497,14 @@ export default function App() {
         !hasApiKey ||
         (typeof navigator !== 'undefined' && navigator.onLine === false);
 
-      const response = await fetch('/api/autotag', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(clientApiKey),
-        body: JSON.stringify({
-          text: trimmed,
-          language,
-          styleId,
-          intensity,
-          preferOffline: preferOfflineTagging,
-        }),
+      const payload = await autoTagScriptApi({
+        text: trimmed,
+        language,
+        styleId,
+        intensity,
+        preferOffline: preferOfflineTagging,
+        clientApiKey,
       });
-      const payload = (await response.json()) as {
-        taggedText?: string;
-        error?: string;
-      };
-      if (!response.ok || !payload.taggedText) {
-        throw new Error(payload.error || 'Auto-tag failed. Please try again.');
-      }
       setLastAutoTagUndo(previousText);
       setText(payload.taggedText);
     } catch (err) {
@@ -679,30 +725,16 @@ export default function App() {
           (isBundledOfflineVoice(targetVoiceName) && hasOfflineNeuralEngine)) &&
         (generationMode === 'offline' || !hasApiKey || preferOfflineArthur || isBrowserOffline);
 
-      const response = await fetch('/api/tts/generate', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(clientApiKey),
-        body: JSON.stringify({
-          text: trimmed,
-          language,
-          voiceName: targetVoiceName,
-          styleId,
-          customNote: customNote.trim() || undefined,
-          customPersona,
-          preferOffline: preferOfflineGeneration,
-        }),
+      const payload = await generateSpeechApi({
+        text: trimmed,
+        language,
+        voiceName: targetVoiceName,
+        styleId,
+        customNote: customNote.trim() || undefined,
+        customPersona,
+        preferOffline: preferOfflineGeneration,
+        clientApiKey,
       });
-
-      const payload = (await response.json()) as {
-        audioBase64?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !payload.audioBase64) {
-        throw new Error(
-          payload.error || 'Speech synthesis failed. Please try again.'
-        );
-      }
 
       const wavBytes = base64ToUint8Array(payload.audioBase64);
       const decoded = decodeWav(wavBytes);
@@ -794,7 +826,7 @@ export default function App() {
     setLastTranslationUndo(null);
     setAutoTagError(null);
     setLastAutoTagUndo(null);
-    setActiveTab('studio');
+    handleSelectTab('studio');
   };
 
   const handleSaveSpeedPitch = async (
@@ -889,11 +921,23 @@ export default function App() {
     },
   };
 
+  if (showLanding) {
+    return (
+      <LandingPage
+        onLaunchStudio={handleLaunchStudio}
+        hasApiKey={hasApiKey}
+        isStaticWebMode={isStaticWebMode}
+        projectCount={projects.length}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F7F8FA] text-slate-900 flex flex-col lg:flex-row">
       <SidebarNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
+        onGoHome={handleGoHome}
         projectCount={projects.length}
         totalDurationSec={summary.totalDurationSec}
         hasApiKey={hasApiKey}
@@ -911,7 +955,15 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleGoHome}
+              className="min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Overview</span>
+            </button>
             <button
               type="button"
               onClick={handleNewProject}
@@ -924,6 +976,51 @@ export default function App() {
         </header>
 
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+          {isStaticWebMode && (
+            <div
+              role="note"
+              aria-label="Static web demo limitations notice"
+              className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-amber-950 flex flex-col md:flex-row md:items-center justify-between gap-3"
+            >
+              <div className="flex items-start gap-2.5 text-xs leading-relaxed">
+                <AlertTriangle
+                  className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div className="space-y-0.5">
+                  <div className="font-semibold">
+                    Web Demo Mode — Fallback Sample Files Only (Install Required for Full Product)
+                  </div>
+                  <p className="text-amber-900/90">
+                    You are viewing the online GitHub Pages demo. Offline voices here fall back to
+                    pre-recorded sample files or basic browser speech and are <strong>not</strong>{' '}
+                    the same as the real installed neural engine. To use AvESLuTion Voice as
+                    intended, download and install the desktop app from GitHub Releases (or add
+                    your own Gemini API key in Settings for online cloud voices).
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0 pl-6 md:pl-0">
+                <a
+                  href="https://github.com/avescheong/AvEsLution_Voice/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-900 hover:bg-amber-950 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Download Full App (.exe)</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('settings')}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 text-amber-950 text-xs font-semibold whitespace-nowrap transition-colors"
+                >
+                  Open Settings (BYOK)
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Mobile Page Heading */}
           <div className="lg:hidden space-y-0.5">
             <h1 className="text-lg font-bold text-slate-900">
@@ -1014,7 +1111,7 @@ export default function App() {
                 setGenerationError(null);
                 setTranslationError(null);
               }}
-              onOpenSettings={() => setActiveTab('settings')}
+              onOpenSettings={() => handleSelectTab('settings')}
               onGenerate={handleGenerate}
               isGenerating={isGenerating}
               validationError={validationError}
@@ -1080,7 +1177,7 @@ export default function App() {
               onOpenCloner={() => setIsClonerOpen(true)}
               onUseClonedVoiceInStudio={(cloneId) => {
                 handleSelectClonedVoice(cloneId);
-                setActiveTab('studio');
+                handleSelectTab('studio');
               }}
               onDeleteClonedVoice={(cloneId) => void handleDeleteClonedVoice(cloneId)}
               onUseVoiceInStudio={(nextVoice, nextLang, nextStyle) => {
@@ -1095,11 +1192,11 @@ export default function App() {
                 setVoiceName(nextVoice);
                 setLanguage(nextLang);
                 setStyleId(nextStyle);
-                setActiveTab('studio');
+                handleSelectTab('studio');
               }}
               onUseStyleInStudio={(nextStyle) => {
                 setStyleId(nextStyle);
-                setActiveTab('studio');
+                handleSelectTab('studio');
               }}
             />
           )}
@@ -1115,6 +1212,7 @@ export default function App() {
               preferredFormat={preferredFormat}
               onFormatChange={setPreferredFormat}
               hasServerApiKey={hasServerApiKey}
+              isStaticWebMode={isStaticWebMode}
               clientApiKey={clientApiKey}
               offlineVoices={offlineVoices}
               onSaveClientApiKey={handleSaveClientApiKey}

@@ -38,11 +38,11 @@ import {
   type VoiceName,
 } from '../types/audio';
 import {
-  buildJsonApiHeaders,
   speakBrowserFallback,
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
 import { base64ToUint8Array, MASTERING_PRESETS } from '../utils/audioProcessing';
+import { generateSpeechApi } from '../utils/studioApiClient';
 import {
   countExpressionTags,
   EXPRESSION_TAG_CATEGORIES,
@@ -539,25 +539,14 @@ export function StudioView({
 
     setPreviewLoadingVoice(voiceId);
     try {
-      const response = await fetch('/api/tts/generate', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(clientApiKey),
-        body: JSON.stringify({
-          text: sampleText,
-          language,
-          voiceName: voiceId,
-          styleId,
-          preferOffline: useOfflinePreview,
-        }),
+      const payload = await generateSpeechApi({
+        text: sampleText,
+        language,
+        voiceName: voiceId,
+        styleId,
+        preferOffline: useOfflinePreview,
+        clientApiKey,
       });
-      const payload = (await response.json()) as {
-        audioBase64?: string;
-        engine?: string;
-        error?: string;
-      };
-      if (!response.ok || !payload.audioBase64) {
-        throw new Error(payload.error || 'Voice preview failed.');
-      }
 
       if (payload.engine === 'offline-arthur') {
         setPreviewNotice('Auditioning Arthur via permanent offline neural voice asset.');

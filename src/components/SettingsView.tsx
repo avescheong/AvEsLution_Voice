@@ -12,11 +12,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { ExportFormat, VoiceName } from '../types/audio';
-import { buildJsonApiHeaders } from '../utils/apiKeyStore';
 import {
   buildAveslutionIconSvg,
   buildAveslutionLockupSvg,
 } from '../utils/brandLogo';
+import { verifyGeminiApiKey } from '../utils/studioApiClient';
 import {
   downloadOfflineVoicePack,
   downloadOfflineVoicesManifest,
@@ -43,6 +43,7 @@ interface SettingsViewProps {
   preferredFormat: ExportFormat;
   onFormatChange: (format: ExportFormat) => void;
   hasServerApiKey: boolean;
+  isStaticWebMode?: boolean;
   clientApiKey: string;
   offlineVoices: VoiceName[];
   onSaveClientApiKey: (apiKey: string) => void;
@@ -111,6 +112,7 @@ export function SettingsView({
   preferredFormat,
   onFormatChange,
   hasServerApiKey,
+  isStaticWebMode = false,
   clientApiKey,
   offlineVoices,
   onSaveClientApiKey,
@@ -151,25 +153,18 @@ export function SettingsView({
     setVerifyingKey(true);
     setKeyStatus(null);
     try {
-      const response = await fetch('/api/settings/verify-key', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(trimmed || clientApiKey),
-        body: JSON.stringify({ apiKey: trimmed || undefined }),
+      const payload = await verifyGeminiApiKey({
+        apiKey: trimmed || undefined,
+        clientApiKey,
       });
-      const payload = (await response.json()) as {
-        valid?: boolean;
-        source?: string;
-        error?: string;
-      };
-      if (!response.ok || !payload.valid) {
-        throw new Error(payload.error || 'Could not verify Gemini API key.');
-      }
       setKeyStatus({
         kind: 'success',
         message:
           payload.source === 'env'
             ? 'Verified server .env Gemini API key — neural TTS and translation are ready.'
-            : 'Saved & verified Gemini API key in browser storage — neural TTS and translation are ready.',
+            : payload.source === 'browser-direct'
+              ? 'Saved & verified Gemini API key directly from your browser — all 14 cloud voices, AI Auto-tag, and translation are ready.'
+              : 'Saved & verified Gemini API key in browser storage — neural TTS and translation are ready.',
       });
     } catch (err) {
       setKeyStatus({
@@ -299,6 +294,27 @@ export function SettingsView({
             </p>
           </div>
         </div>
+
+        {isStaticWebMode && (
+          <div className="rounded-lg border border-blue-200/80 bg-blue-50/70 px-3.5 py-2.5 text-xs text-blue-900 space-y-1">
+            <div className="font-semibold">
+              Static Web Mode (GitHub Pages) — Bring Your Own Free Key
+            </div>
+            <p className="text-[11px] text-blue-800/90 leading-relaxed">
+              You are running the zero-install browser edition. Your Gemini API key stays strictly
+              in your browser&apos;s <code className="font-mono">localStorage</code> and connects
+              directly to Google Gemini without passing through any third-party server.{' '}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline underline-offset-2 hover:text-blue-950"
+              >
+                Get a free Gemini API key from Google AI Studio →
+              </a>
+            </p>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">

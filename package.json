@@ -8,6 +8,7 @@
     "dev": "bun --bun server.ts",
     "start": "bun --bun server.ts",
     "build": "vite build",
+    "build:pages": "vite build --base=/AvEsLution_Voice/",
     "build:exe": "bun run scripts/build-exe.ts",
     "package:offline-voices": "bun run scripts/package-offline-voices.ts",
     "package:release": "bun run scripts/package-release.ts",

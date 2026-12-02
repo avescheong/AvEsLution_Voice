@@ -12,6 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { decodeWav, encodeWav } from '../utils/audioProcessing';
 import { resamplePcm } from '../utils/episodeStitcher';
 import { QUENTIN_REFERENCE_URLS } from '../utils/offlineTts';
@@ -187,7 +188,7 @@ export function VoiceClonerModal({
     setError(null);
     setIsAnalyzing(true);
     try {
-      const url = QUENTIN_REFERENCE_URLS[lang];
+      const url = resolvePublicAssetUrl(QUENTIN_REFERENCE_URLS[lang]);
       const res = await fetch(url);
       if (!res.ok) throw new Error('Could not load Quentin reference audio.');
       const buf = await res.arrayBuffer();

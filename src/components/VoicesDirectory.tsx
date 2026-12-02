@@ -12,12 +12,12 @@ import {
   type VoiceProfile,
 } from '../types/audio';
 import {
-  buildJsonApiHeaders,
   speakBrowserFallback,
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 import { getOfflineStyleClip, isBundledOfflineVoice } from '../utils/offlineTts';
+import { generateSpeechApi } from '../utils/studioApiClient';
 import type { ClonedVoiceRecord } from '../utils/voiceCloner';
 
 interface VoicesDirectoryProps {
@@ -216,25 +216,14 @@ export function VoicesDirectory({
 
     setLoadingVoice(voiceId);
     try {
-      const response = await fetch('/api/tts/generate', {
-        method: 'POST',
-        headers: buildJsonApiHeaders(clientApiKey),
-        body: JSON.stringify({
-          text: sampleText,
-          language: auditionLanguage,
-          voiceName: voiceId,
-          styleId: auditionStyle,
-          preferOffline: useOfflineForSample,
-        }),
+      const payload = await generateSpeechApi({
+        text: sampleText,
+        language: auditionLanguage,
+        voiceName: voiceId,
+        styleId: auditionStyle,
+        preferOffline: useOfflineForSample,
+        clientApiKey,
       });
-      const payload = (await response.json()) as {
-        audioBase64?: string;
-        engine?: string;
-        error?: string;
-      };
-      if (!response.ok || !payload.audioBase64) {
-        throw new Error(payload.error || 'Could not generate voice preview.');
-      }
 
       if (payload.engine === 'offline-arthur') {
         setAuditionNotice(

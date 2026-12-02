@@ -21,8 +21,8 @@ import {
   type ProjectWithAudio,
   type VoiceName,
 } from '../types/audio';
-import { buildJsonApiHeaders } from '../utils/apiKeyStore';
 import { base64ToUint8Array } from '../utils/audioProcessing';
+import { generateSpeechApi } from '../utils/studioApiClient';
 import {
   findMatchingOfflineStyleClip,
   isBundledOfflineVoice,
@@ -209,27 +209,15 @@ export function EpisodeComposer({
         if (matchedStaticClip && isBundledOfflineVoice(turn.voiceName)) {
           turnWavBytes = await loadOfflineStyleWavBytes(language, turn.styleId, turn.voiceName);
         } else {
-          const response = await fetch('/api/tts/generate', {
-            method: 'POST',
-            headers: buildJsonApiHeaders(clientApiKey),
-            body: JSON.stringify({
-              text: turn.text.trim(),
-              language,
-              voiceName: turn.voiceName,
-              styleId: turn.styleId,
-              preferOffline:
-                !hasApiKey || (hasOfflineNeuralEngine && offlineSet.has(turn.voiceName)),
-            }),
+          const payload = await generateSpeechApi({
+            text: turn.text.trim(),
+            language,
+            voiceName: turn.voiceName,
+            styleId: turn.styleId,
+            preferOffline:
+              !hasApiKey || (hasOfflineNeuralEngine && offlineSet.has(turn.voiceName)),
+            clientApiKey,
           });
-          const payload = (await response.json()) as {
-            audioBase64?: string;
-            error?: string;
-          };
-          if (!response.ok || !payload.audioBase64) {
-            throw new Error(
-              payload.error || `Failed synthesizing turn ${i + 1} (${voiceProfile.name}).`
-            );
-          }
           turnWavBytes = base64ToUint8Array(payload.audioBase64);
         }
 

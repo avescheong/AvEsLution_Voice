@@ -1,4 +1,5 @@
 import type { LanguageCode, NarratorStyleId, VoiceName } from '../types/audio';
+import { resolvePublicAssetUrl } from './assetUrl';
 import {
   buildOfflineProsodySegments,
   stripExpressionTags,
@@ -422,7 +423,7 @@ export async function loadOfflineStyleWavBytes(
   voiceId: OfflineBundledVoiceId = 'OfflineFemale'
 ): Promise<Uint8Array> {
   const clip = getOfflineStyleClip(language, styleId, voiceId);
-  const res = await fetch(clip.url);
+  const res = await fetch(resolvePublicAssetUrl(clip.url));
   if (!res.ok) {
     const label =
       voiceId === 'ElderMan'
