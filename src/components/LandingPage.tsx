@@ -988,64 +988,84 @@ export function LandingPage({
 
         {/* Bottom CTA Banner */}
         <section className="py-14 sm:py-16">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="rounded-2xl bg-slate-900 text-white p-7 sm:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-lg">
-              <div className="space-y-2 max-w-xl">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-300">
-                  <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    {isStaticWebMode
-                      ? 'Web Demo Mode (Fallback Samples) · Install Required for Full Engine'
-                      : 'Studio Workspace Ready'}
-                    {projectCount > 0 ? ` · ${projectCount} Local Clips Saved` : ''}
-                  </span>
-                </div>
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-                  Ready for the real voice studio? Download &amp; install locally.
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Try the interactive web demo first, then install the Windows app or clone the
-                  repo to run the full neural voice engine as intended.
-                </p>
-              </div>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-950 border border-slate-800/90 text-white p-7 sm:p-10 lg:p-12 shadow-2xl">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(37,99,235,0.22),_transparent_60%)]"
+              />
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <a
-                  href="https://github.com/avescheong/AvEsLution_Voice/releases/latest"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>Download Full App (.exe)</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => onLaunchStudio({ tab: 'studio' })}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                >
-                  <span>Open Web Demo</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-                <a
-                  href="https://avescheong.github.io/GitHub_Aves_Cheong/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                >
-                  <span>Explore Eco Hub</span>
-                  <ExternalLink className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
-                </a>
-                {projectCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => onLaunchStudio({ tab: 'projects' })}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                <div className="lg:col-span-7 space-y-3.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-300/25 text-[11px] font-mono text-amber-200">
+                      <Globe className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isStaticWebMode
+                          ? 'Web Demo Mode · Install Required for Full Engine'
+                          : 'Studio Workspace Ready'}
+                      </span>
+                    </span>
+                    {projectCount > 0 && (
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-slate-300">
+                        {projectCount} Local Clips Saved
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
+                    Ready for the real voice studio? Download &amp; install locally.
+                  </h2>
+
+                  <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
+                    Try the interactive web demo first, then install the Windows app or clone the
+                    repository to run the full neural voice engine as intended.
+                  </p>
+                </div>
+
+                <div className="lg:col-span-5 flex flex-col gap-3 w-full">
+                  <a
+                    href="https://github.com/avescheong/AvEsLution_Voice/releases/latest"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[46px] px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-blue-950/50 transition-colors"
                   >
-                    <FolderKanban className="w-4 h-4" aria-hidden="true" />
-                    <span>My Projects ({projectCount})</span>
-                  </button>
-                )}
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>Download Full App (.exe)</span>
+                  </a>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onLaunchStudio({ tab: 'studio' })}
+                      className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Open Web Demo</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+
+                    <a
+                      href="https://avescheong.github.io/GitHub_Aves_Cheong/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[42px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+                    >
+                      <span>Explore Eco Hub</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" aria-hidden="true" />
+                    </a>
+                  </div>
+
+                  {projectCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchStudio({ tab: 'projects' })}
+                      className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <FolderKanban className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>My Saved Local Projects ({projectCount})</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
