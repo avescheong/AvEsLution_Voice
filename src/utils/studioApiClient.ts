@@ -588,7 +588,13 @@ export async function autoTagScriptApi(params: {
       if (i === 0 && isModelNotFoundError(msg)) {
         continue;
       }
-      if (isNetworkOfflineError(msg)) {
+      const isTransientFallback =
+        isNetworkOfflineError(msg) ||
+        msg.includes('500') ||
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('INTERNAL');
+      if (isTransientFallback) {
         const taggedText = autoTagScriptOffline({
           text: rawText,
           language: params.language,

@@ -942,7 +942,15 @@ export default function App() {
         totalDurationSec={summary.totalDurationSec}
         hasApiKey={hasApiKey}
         onNewProject={handleNewProject}
-        onToggleRecorder={() => setIsRecorderOpen((v) => !v)}
+        onToggleRecorder={() => {
+          setIsRecorderOpen((prev) => {
+            const next = !prev;
+            if (next && typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            return next;
+          });
+        }}
         isRecorderOpen={isRecorderOpen}
       />
 

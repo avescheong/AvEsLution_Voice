@@ -645,9 +645,10 @@ export function StudioView({
                   <div className="flex items-center gap-2 min-w-[220px] flex-1">
                     <WifiOff className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
                     <span>
-                      <strong className="font-semibold">Offline Voice Mode Active</strong> — Local{' '}
-                      {hasOfflineNeuralEngine ? 'F5-TTS Neural Engine & ' : ''}30-tag Auto-tag run
-                      on your computer with zero internet needed.
+                      <strong className="font-semibold">Offline Voice Mode Active</strong> —{' '}
+                      {hasOfflineNeuralEngine
+                        ? 'Local F5-TTS Neural Engine & 30-tag Auto-tag run on your computer with zero internet needed.'
+                        : '48 bundled studio clips & local 30-tag Auto-tag run right here with zero internet needed.'}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1585,7 +1586,13 @@ export function StudioView({
                             {voice.name}
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium">
-                            {voice.id === 'ElderMan' ? 'Arthur Clone' : 'Offline Neural'}
+                            {hasOfflineNeuralEngine
+                              ? voice.id === 'ElderMan'
+                                ? 'Arthur Neural'
+                                : 'Offline Neural'
+                              : voice.id === 'ElderMan'
+                                ? 'Arthur Clips'
+                                : 'Studio Clips'}
                           </span>
                           {language === 'zh' && (
                             <span className="text-[11px] text-slate-500">{voice.zhName}</span>

@@ -351,7 +351,7 @@ export function LandingPage({
                   : 'text-white hover:text-blue-300'
               }`}
             >
-              <span>Try web demo</span>
+              <span>{isStaticWebMode ? 'Try web demo' : 'Open Studio'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
@@ -388,45 +388,80 @@ export function LandingPage({
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
-              <a
-                href={RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-blue-600 hover:bg-blue-500 text-white text-base font-semibold px-7 py-3.5 rounded-full inline-flex items-center gap-2.5 transition-colors lp-ease"
-              >
-                <Download className="w-4 h-4" aria-hidden="true" />
-                <span>Download for Windows (.exe)</span>
-              </a>
+              {isStaticWebMode ? (
+                <>
+                  <a
+                    href={RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-blue-600 hover:bg-blue-500 text-white text-base font-semibold px-7 py-3.5 rounded-full inline-flex items-center gap-2.5 transition-colors lp-ease"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>Download for Windows (.exe)</span>
+                  </a>
 
-              <button
-                type="button"
-                onClick={() => onLaunchStudio({ tab: 'studio' })}
-                className="text-sm font-medium text-slate-200 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-white transition-colors lp-ease"
-              >
-                Try the sample web demo
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchStudio({ tab: 'studio' })}
+                    className="text-sm font-medium text-slate-200 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-white transition-colors lp-ease"
+                  >
+                    Try the sample web demo
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchStudio({ tab: 'studio' })}
+                    className="bg-blue-600 hover:bg-blue-500 text-white text-base font-semibold px-7 py-3.5 rounded-full inline-flex items-center gap-2.5 transition-colors lp-ease"
+                  >
+                    <span>Open Studio</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  <a
+                    href={RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-medium text-slate-200 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-white inline-flex items-center gap-1.5 transition-colors lp-ease"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Download portable Windows (.exe)</span>
+                  </a>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Integrated Horizon Web Demo Notice */}
+          {/* Integrated Horizon Notice */}
           <div
             role="note"
-            aria-label="Web demo fallback notice"
+            aria-label={isStaticWebMode ? 'Web demo fallback notice' : 'Studio server status'}
             className="relative z-10 border-t border-white/15 bg-[#080D18]/82 backdrop-blur-md"
           >
             <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-slate-200">
-              <div className="flex items-start gap-2.5 leading-relaxed">
-                <AlertTriangle
-                  className="w-4 h-4 text-amber-300 shrink-0 mt-1"
-                  aria-hidden="true"
-                />
-                <p>
-                  <strong className="font-semibold text-white">Web demo only:</strong> This hosted
-                  preview falls back to pre-recorded sample files and browser speech. Voices here
-                  are not the installed neural engine; download and install the desktop app to use
-                  AvESLuTion Voice as intended.
+              {isStaticWebMode ? (
+                <div className="flex items-start gap-2.5 leading-relaxed">
+                  <AlertTriangle
+                    className="w-4 h-4 text-amber-300 shrink-0 mt-1"
+                    aria-hidden="true"
+                  />
+                  <p>
+                    <strong className="font-semibold text-white">Web demo only:</strong> This hosted
+                    preview falls back to pre-recorded sample files and browser speech. Voices here
+                    are not the installed neural engine; download and install the desktop app to use
+                    AvESLuTion Voice as intended.
+                  </p>
+                </div>
+              ) : (
+                <p className="leading-relaxed">
+                  <strong className="font-semibold text-white">Studio Ready:</strong> All 48
+                  bilingual offline studio clips, 30-tag Auto-tag, Broadcast Mastering DSP, and
+                  {hasApiKey
+                    ? ' Gemini Cloud neural voices are active right now.'
+                    : ' local exports are ready — add a Gemini API key in Settings for cloud voices.'}
                 </p>
-              </div>
+              )}
 
               <button
                 type="button"

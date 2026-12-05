@@ -269,28 +269,46 @@ async function autoTagWithRetry(params: {
   const cleanInput = stripExpressionTags(params.text) || params.text.trim();
   const langName = params.language === 'zh' ? 'Mandarin Chinese' : 'English';
 
+  const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`UPSTREAM_TIMEOUT after ${ms}ms`)), ms);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Add natural inline human performance tags to this ${langName} narration script:\n\n${cleanInput}`,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              taggedText: {
-                type: Type.STRING,
-                description:
-                  'The exact original script with allowed inline [tag] performance cues inserted.',
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Add natural inline human performance tags to this ${langName} narration script:\n\n${cleanInput}`,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                taggedText: {
+                  type: Type.STRING,
+                  description:
+                    'The exact original script with allowed inline [tag] performance cues inserted.',
+                },
               },
+              required: ['taggedText'],
             },
-            required: ['taggedText'],
           },
-        },
-      });
+        }),
+        18_000
+      );
 
       const rawJson = (response.text ?? '').trim();
       if (!rawJson) {
@@ -673,7 +691,15 @@ export function createApiApp(): express.Express {
       const message = extractReadableError(error);
       console.error('[Auto-tag Error]', message);
 
-      if (isNetworkOfflineError(message)) {
+      const isTransientUpstreamError =
+        isNetworkOfflineError(message) ||
+        message.includes('UPSTREAM_TIMEOUT') ||
+        message.includes('500') ||
+        message.includes('503') ||
+        message.includes('UNAVAILABLE') ||
+        message.includes('INTERNAL');
+
+      if (isTransientUpstreamError) {
         const taggedText = autoTagScriptOffline({
           text: rawText,
           language,

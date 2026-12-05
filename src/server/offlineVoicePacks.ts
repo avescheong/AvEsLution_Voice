@@ -329,7 +329,7 @@ export function buildOfflineVoicePackZip(
     '',
     'How to Use:',
     '  1. Extract directly into the root of your AvESLuTion Voice repository',
-    '     (preserves public/offline-voices/ and offline_voices/quentin/ paths).',
+    '     (preserves public/offline-voices/, offline_voices/quentin/, and offline_voices/arthur/ paths).',
     '  2. Or play / import any WAV file directly into the Studio or Voice Cloner Lab.',
     '',
   ];
