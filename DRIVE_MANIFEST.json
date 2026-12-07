@@ -1,0 +1,75 @@
+{
+  "brand": "AvESLuTion Voice",
+  "version": "1.1.0",
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-07",
+  "driveRoot": {
+    "folderName": "AvEsLuTion_Voice_Studio",
+    "folderId": "1r3AtzBN33z9GxqETisMrGs0l9-TdeGwr",
+    "url": "https://drive.google.com/drive/folders/1r3AtzBN33z9GxqETisMrGs0l9-TdeGwr"
+  },
+  "folders": {
+    "inputs": {
+      "path": "01_Inputs",
+      "driveFileId": null,
+      "purpose": "Incoming vo_job.json manifests, plain-text scripts, and custom voice reference stems (.wav + .txt)"
+    },
+    "outputs": {
+      "path": "02_Outputs",
+      "driveFileId": null,
+      "purpose": "Rendered broadcast-mastered voiceover bundles (master_vo.wav, master_vo.mp3, master_vo.srt, cues.json, vo_result_pack.zip)"
+    },
+    "models": {
+      "path": "03_Models",
+      "driveFileId": null,
+      "purpose": "Self-hosted CPU ONNX TTS weights (Kokoro-82M / Piper VITS), .part_XXX chunks, SHA256SUMS.txt, and reassemble_models.py"
+    },
+    "archive": {
+      "path": "99_Archive",
+      "driveFileId": null,
+      "purpose": "Superseded takes and legacy assets"
+    }
+  },
+  "entrypoints": {
+    "headlessCli": "scripts/vo_cli.py",
+    "pythonDsp": "scripts/vo_dsp.py",
+    "onnxEngine": "scripts/vo_onnx_engine.py",
+    "f5Worker": "scripts/arthur_f5_worker.py",
+    "modelReassembler": "03_Models/reassemble_models.py",
+    "sharedExpressionTags": "shared/expression_tags.json",
+    "sampleJob": "01_Inputs/sample_job.json",
+    "requirements": "requirements.txt",
+    "handover": "HANDOVER_CURRENT.md",
+    "agentPlaybook": "agent.md"
+  },
+  "offlineVoiceStems": {
+    "OfflineQuentin": {
+      "enWav": "offline_voices/quentin/quentin_ref.wav",
+      "enTxt": "offline_voices/quentin/quentin_ref.txt",
+      "zhWav": "offline_voices/quentin/quentin_ref_zh.wav",
+      "zhTxt": "offline_voices/quentin/quentin_ref_zh.txt"
+    },
+    "OfflineFemale": {
+      "enWav": "offline_voices/clara/clara_ref.wav",
+      "enTxt": "offline_voices/clara/clara_ref.txt",
+      "zhWav": "offline_voices/clara/clara_ref_zh.wav",
+      "zhTxt": "offline_voices/clara/clara_ref_zh.txt"
+    },
+    "OfflineMale": {
+      "enWav": "offline_voices/miles/miles_ref.wav",
+      "enTxt": "offline_voices/miles/miles_ref.txt",
+      "zhWav": "offline_voices/miles/miles_ref_zh.wav",
+      "zhTxt": "offline_voices/miles/miles_ref_zh.txt"
+    },
+    "ElderMan": {
+      "enWav": "offline_voices/arthur/arthur_ref.wav",
+      "enTxt": "offline_voices/arthur/arthur_ref.txt",
+      "zhWav": "offline_voices/arthur/arthur_ref_zh.wav",
+      "zhTxt": "offline_voices/arthur/arthur_ref_zh.txt"
+    }
+  },
+  "archives": {
+    "allOfflineVoicesZip": "offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip",
+    "offlineVoicesManifest": "public/offline-voices/manifest.json"
+  }
+}

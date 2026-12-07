@@ -1,0 +1,2 @@
+# AvESLuTion Voice — 03_Models SHA-256 Integrity Checksums
+# Populated automatically by: python3 03_Models/reassemble_models.py --split <model.onnx>

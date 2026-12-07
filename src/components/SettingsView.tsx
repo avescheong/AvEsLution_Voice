@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   Download,
   Eye,
   EyeOff,
+  FileJson,
+  FolderSync,
   KeyRound,
   Loader2,
   Play,
   RotateCcw,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import type { ExportFormat, VoiceName } from '../types/audio';
 import {
@@ -48,6 +51,8 @@ interface SettingsViewProps {
   offlineVoices: VoiceName[];
   onSaveClientApiKey: (apiKey: string) => void;
   onClearClientApiKey: () => void;
+  onExportVoJob?: (targetLufs?: -16 | -14) => string;
+  onImportDriveArtifact?: (file: File) => Promise<string>;
 }
 
 const PREVIEW_WAVE_BARS = [
@@ -117,8 +122,17 @@ export function SettingsView({
   offlineVoices,
   onSaveClientApiKey,
   onClearClientApiKey,
+  onExportVoJob,
+  onImportDriveArtifact,
 }: SettingsViewProps) {
+  const driveImportInputRef = useRef<HTMLInputElement | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [bridgeTargetLufs, setBridgeTargetLufs] = useState<-16 | -14>(-16);
+  const [isImportingBridge, setIsImportingBridge] = useState(false);
+  const [bridgeNotice, setBridgeNotice] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [downloadingPack, setDownloadingPack] = useState<ClientOfflinePackKey | 'manifest' | null>(
     null
   );
@@ -135,6 +149,42 @@ export function SettingsView({
   } | null>(null);
 
   const hasSavedClientKey = clientApiKey.trim().length > 0;
+
+  const handleExportDriveJob = () => {
+    if (!onExportVoJob) return;
+    try {
+      const filename = onExportVoJob(bridgeTargetLufs);
+      setBridgeNotice({
+        kind: 'success',
+        message: `Exported ${filename} (${bridgeTargetLufs} LUFS) — drop into Drive 01_Inputs/ and run scripts/vo_cli.py.`,
+      });
+    } catch (err) {
+      setBridgeNotice({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Unable to export VO job.',
+      });
+    }
+  };
+
+  const handleImportDrivePack = async (file: File | undefined) => {
+    if (!file || !onImportDriveArtifact) return;
+    setIsImportingBridge(true);
+    setBridgeNotice(null);
+    try {
+      const summary = await onImportDriveArtifact(file);
+      setBridgeNotice({ kind: 'success', message: summary });
+    } catch (err) {
+      setBridgeNotice({
+        kind: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not import that file. Select a vo_result_pack.zip, master_vo.wav, or vo_job.json.',
+      });
+    } finally {
+      setIsImportingBridge(false);
+    }
+  };
 
   const handleSaveAndVerifyKey = async () => {
     const trimmed = apiKeyDraft.trim();
@@ -412,8 +462,8 @@ export function SettingsView({
             </div>
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
               {offlineVoices.includes('ElderMan')
-                ? 'Quentin, Clara, Miles & Arthur Ready (48 Clips + Stems)'
-                : 'Quentin, Clara & Miles Ready (36 Clips + Stems)'}
+                ? 'Quentin, Clara, Miles & Arthur Ready (48 Clips + 16 EN/ZH Stems)'
+                : 'Quentin, Clara & Miles Ready (36 Clips + 12 EN/ZH Stems)'}
             </span>
           </div>
 
@@ -519,6 +569,105 @@ export function SettingsView({
             </p>
           )}
         </div>
+
+        {/* Closed-Loop Google Drive & Headless CLI VO Bridge */}
+        {onExportVoJob && onImportDriveArtifact && (
+          <div
+            aria-label="Closed-loop Drive VO bridge"
+            className="pt-3.5 border-t border-slate-100 space-y-3 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                  <FolderSync className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                  <span>Closed-Loop Drive &amp; Headless CLI Bridge</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Export your Studio script + cloned voice stem as{' '}
+                  <code className="font-mono">vo_job.json</code> for{' '}
+                  <code className="font-mono">01_Inputs/</code>, render with{' '}
+                  <code className="font-mono">python3 scripts/vo_cli.py</code>, then import{' '}
+                  <code className="font-mono">vo_result_pack.zip</code> back into your library.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setBridgeTargetLufs(-16)}
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                    bridgeTargetLufs === -16
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  -16 LUFS (Podcast)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBridgeTargetLufs(-14)}
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                    bridgeTargetLufs === -14
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  -14 LUFS (Video)
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportDriveJob}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <FileJson className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Export VO Job (.json)</span>
+              </button>
+
+              <input
+                ref={driveImportInputRef}
+                type="file"
+                accept=".zip,.json,.wav,application/zip,application/json,audio/wav"
+                className="hidden"
+                onChange={(e) => {
+                  void handleImportDrivePack(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                disabled={isImportingBridge}
+                onClick={() => driveImportInputRef.current?.click()}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                {isImportingBridge ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{isImportingBridge ? 'Importing Pack…' : 'Import Result Pack (.zip / .json)'}</span>
+              </button>
+            </div>
+
+            {bridgeNotice && (
+              <p
+                role={bridgeNotice.kind === 'error' ? 'alert' : 'status'}
+                className={`text-[11px] font-medium flex items-center gap-1.5 ${
+                  bridgeNotice.kind === 'error' ? 'text-red-700' : 'text-emerald-700'
+                }`}
+              >
+                {bridgeNotice.kind === 'error' ? (
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{bridgeNotice.message}</span>
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Live Workspace Brand Preview & Logo Kit */}

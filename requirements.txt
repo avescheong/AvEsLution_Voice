@@ -1,0 +1,14 @@
+# AvESLuTion Voice — Python Runtime Dependencies (v1.1.0)
+#
+# 1. Core Air-Gapped Cloud VM / CPU Headless CLI Runtime (scripts/vo_cli.py)
+#    Pre-installed on Debian 12 Linux cloud VMs; requires ZERO GPU and ZERO PyTorch.
+onnxruntime>=1.19.0,<2.0.0
+numpy>=1.26.0,<3.0.0
+scipy>=1.13.0,<2.0.0
+
+# 2. Optional Local Workstation Unlimited Offline Neural Engine (F5-TTS v1 Base)
+#    Installed automatically into offline_voices/engine/venv/ via:
+#      bun run setup:offline-engine
+#    Or manually:
+#      pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+#      pip install f5-tts==1.2.0 soundfile>=0.12.1 vocos>=0.1.0

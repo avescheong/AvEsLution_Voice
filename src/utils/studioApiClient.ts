@@ -629,6 +629,8 @@ export async function generateSpeechApi(params: {
   styleId: NarratorStyleId;
   customNote?: string;
   customPersona?: string;
+  customRefWavBase64?: string;
+  customRefText?: string;
   preferOffline?: boolean;
   clientApiKey?: string;
 }): Promise<{
@@ -650,6 +652,8 @@ export async function generateSpeechApi(params: {
         styleId: params.styleId,
         customNote: params.customNote?.trim() || undefined,
         customPersona: params.customPersona,
+        customRefWavBase64: params.customRefWavBase64,
+        customRefText: params.customRefText,
         preferOffline: params.preferOffline,
       }),
     });

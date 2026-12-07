@@ -3,7 +3,9 @@ import {
   AudioLines,
   ChevronDown,
   Cpu,
+  FileDown,
   FileUp,
+  FolderUp,
   Globe,
   KeyRound,
   Languages,
@@ -136,6 +138,8 @@ interface StudioViewProps {
   ) => Promise<void>;
   onPromoteTake: (project: ProjectWithAudio) => void;
   onCreateMasterProject: (project: ProjectWithAudio) => Promise<void>;
+  onExportVoJob?: (targetLufs?: -16 | -14) => string;
+  onImportDriveArtifact?: (file: File) => Promise<string>;
   onApplySample: (sample: {
     title: string;
     text: string;
@@ -227,12 +231,15 @@ export function StudioView({
   onSaveSpeedPitch,
   onPromoteTake,
   onCreateMasterProject,
+  onExportVoJob,
+  onImportDriveArtifact,
   onApplySample,
 }: StudioViewProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const autoTagMenuRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const drivePackInputRef = useRef<HTMLInputElement | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewCacheRef = useRef<Map<string, string>>(new Map());
 
@@ -932,6 +939,54 @@ export function StudioView({
                   <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Import .txt</span>
                 </button>
+                {onExportVoJob && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const filename = onExportVoJob(-16);
+                      setImportNotice(
+                        `Exported ${filename} — drop into Drive 01_Inputs/ for headless python3 scripts/vo_cli.py rendering.`
+                      );
+                    }}
+                    className="text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 py-0.5 whitespace-nowrap"
+                  >
+                    <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Export VO Job</span>
+                  </button>
+                )}
+                {onImportDriveArtifact && (
+                  <>
+                    <input
+                      ref={drivePackInputRef}
+                      type="file"
+                      accept=".zip,.json,.wav,application/zip,application/json,audio/wav"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const msg = await onImportDriveArtifact(file);
+                          setImportNotice(msg);
+                        } catch (err) {
+                          setImportNotice(
+                            err instanceof Error
+                              ? err.message
+                              : 'Could not import that VO pack.'
+                          );
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => drivePackInputRef.current?.click()}
+                      className="text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 py-0.5 whitespace-nowrap"
+                    >
+                      <FolderUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Import Pack</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={handleInsertPause}

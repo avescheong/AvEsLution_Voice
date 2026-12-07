@@ -16,11 +16,16 @@ after(() => {
 const ARTHUR_READY = isArthurOfflineReady();
 
 test(
-  'offline Arthur F5-TTS voice clone asset is installed and advertised as ElderMan',
+  'offline neural F5-TTS voice runtime is installed and advertises all 4 offline voices',
   { skip: !ARTHUR_READY },
   () => {
     assert.equal(isArthurOfflineReady(), true);
-    assert.deepEqual(getAvailableOfflineVoices(), ['ElderMan']);
+    assert.deepEqual(getAvailableOfflineVoices(), [
+      'OfflineQuentin',
+      'OfflineFemale',
+      'OfflineMale',
+      'ElderMan',
+    ]);
   }
 );
 

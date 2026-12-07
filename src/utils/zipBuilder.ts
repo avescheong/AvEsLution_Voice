@@ -128,7 +128,7 @@ export function buildZipArchive(entries: ZipEntryInput[]): Uint8Array {
     view.setUint16(offset + 32, 0, true); // File comment length
     view.setUint16(offset + 34, 0, true); // Disk number start
     view.setUint16(offset + 36, 0, true); // Internal file attributes
-    view.setUint32(offset + 38, 0, true); // External file attributes
+    view.setUint32(offset + 38, 0x20, true); // External file attributes (Windows FILE_ATTRIBUTE_ARCHIVE)
     view.setUint32(offset + 42, localOffsets[i], true); // Relative offset of local header
     out.set(item.nameBytes, offset + 46);
     offset += 46 + item.nameBytes.length;
@@ -145,4 +145,83 @@ export function buildZipArchive(entries: ZipEntryInput[]): Uint8Array {
   view.setUint16(offset + 20, 0, true); // Archive comment length
 
   return out;
+}
+
+async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== 'undefined') {
+    const ab = compressed.buffer.slice(
+      compressed.byteOffset,
+      compressed.byteOffset + compressed.byteLength
+    ) as ArrayBuffer;
+    const stream = new Blob([ab]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const outBuf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(outBuf);
+  }
+  throw new Error('Deflate decompression is not supported in this runtime.');
+}
+
+/**
+ * Reads a standard PKZIP archive (Store method 0 or Deflate method 8) in pure TypeScript
+ * with path-traversal sanitization. Used by the Web UI to import `vo_result_pack.zip`.
+ */
+export async function readZipArchive(zipBytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+  const decoder = new TextDecoder();
+
+  // Locate End of Central Directory (EOCD) signature from the tail
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, zipBytes.byteLength - 65557);
+  for (let i = zipBytes.byteLength - 22; i >= minOffset; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('Invalid ZIP file: End of Central Directory record not found.');
+  }
+
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+  const files = new Map<string, Uint8Array>();
+
+  let cdPos = centralDirOffset;
+  for (let i = 0; i < totalEntries; i++) {
+    if (cdPos + 46 > zipBytes.byteLength || view.getUint32(cdPos, true) !== 0x02014b50) {
+      throw new Error('Invalid ZIP file: corrupt central directory header.');
+    }
+    const method = view.getUint16(cdPos + 10, true);
+    const compressedSize = view.getUint32(cdPos + 20, true);
+    const nameLen = view.getUint16(cdPos + 28, true);
+    const extraLen = view.getUint16(cdPos + 30, true);
+    const commentLen = view.getUint16(cdPos + 32, true);
+    const localHeaderOffset = view.getUint32(cdPos + 42, true);
+
+    const rawName = decoder.decode(zipBytes.subarray(cdPos + 46, cdPos + 46 + nameLen));
+    cdPos += 46 + nameLen + extraLen + commentLen;
+
+    if (rawName.endsWith('/')) continue;
+    const safeName = sanitizeZipPath(rawName);
+
+    if (
+      localHeaderOffset + 30 > zipBytes.byteLength ||
+      view.getUint32(localHeaderOffset, true) !== 0x04034b50
+    ) {
+      throw new Error(`Invalid ZIP local header for "${safeName}".`);
+    }
+    const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+    const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const rawPayload = zipBytes.subarray(dataStart, dataStart + compressedSize);
+
+    if (method === 0) {
+      files.set(safeName, new Uint8Array(rawPayload));
+    } else if (method === 8) {
+      files.set(safeName, await inflateRawBytes(rawPayload));
+    } else {
+      throw new Error(`Unsupported ZIP compression method (${method}) for "${safeName}".`);
+    }
+  }
+
+  return files;
 }

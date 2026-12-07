@@ -25,6 +25,7 @@ export interface ClonedVoiceRecord {
   roleLabel: string;
   createdAt: number;
   referenceFilename: string;
+  referenceTranscript?: string;
   referenceWavBytes: Uint8Array;
   dna: VoiceAcousticDna;
   baseStudioVoice: VoiceName;

@@ -34,7 +34,13 @@ import {
   computeWaveformPeaks,
   decodeWav,
   generateSeedDemoWav,
+  uint8ArrayToBase64,
 } from './utils/audioProcessing';
+import {
+  buildVoJobManifest,
+  parseImportedDriveArtifact,
+  triggerVoJobDownload,
+} from './utils/driveJobBridge';
 import type { AutoTagIntensity } from './utils/expressionTags';
 import {
   findMatchingOfflineStyleClip,
@@ -719,10 +725,14 @@ export default function App() {
         : undefined;
 
       const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const canZeroShotCloneOffline = Boolean(
+        activeClone && activeClone.referenceWavBytes.byteLength > 44 && hasOfflineNeuralEngine
+      );
       const preferOfflineGeneration =
-        !activeClone &&
-        ((targetVoiceName === 'ElderMan' && offlineVoices.includes('ElderMan')) ||
-          (isBundledOfflineVoice(targetVoiceName) && hasOfflineNeuralEngine)) &&
+        ((!activeClone &&
+          ((targetVoiceName === 'ElderMan' && offlineVoices.includes('ElderMan')) ||
+            (isBundledOfflineVoice(targetVoiceName) && hasOfflineNeuralEngine))) ||
+          canZeroShotCloneOffline) &&
         (generationMode === 'offline' || !hasApiKey || preferOfflineArthur || isBrowserOffline);
 
       const payload = await generateSpeechApi({
@@ -732,6 +742,12 @@ export default function App() {
         styleId,
         customNote: customNote.trim() || undefined,
         customPersona,
+        customRefWavBase64:
+          canZeroShotCloneOffline && activeClone
+            ? uint8ArrayToBase64(activeClone.referenceWavBytes)
+            : undefined,
+        customRefText:
+          canZeroShotCloneOffline && activeClone ? activeClone.referenceTranscript : undefined,
         preferOffline: preferOfflineGeneration,
         clientApiKey,
       });
@@ -900,6 +916,54 @@ export default function App() {
       setActiveProjectId(null);
     }
     await deleteProjectById(id);
+  };
+
+  const handleExportVoJob = (targetLufs: -16 | -14 = -16): string => {
+    const activeClone = activeClonedVoiceId
+      ? clonedVoices.find((c) => c.id === activeClonedVoiceId) ?? null
+      : null;
+    const manifest = buildVoJobManifest({
+      title: title.trim() || 'Studio Voiceover Job',
+      script: text.trim() || SAMPLE_SCRIPTS[language][0].text,
+      language,
+      voiceName,
+      styleId,
+      speed,
+      pitchSemitones,
+      masteringPreset,
+      targetLufs,
+      activeClone,
+    });
+    return triggerVoJobDownload(manifest);
+  };
+
+  const handleImportDriveArtifact = async (file: File): Promise<string> => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const result = await parseImportedDriveArtifact(bytes, file.name, preferredFormat);
+    if (result.kind === 'project') {
+      await saveProject(result.project);
+      setProjects((prev) => [result.project, ...prev]);
+      setActiveProjectId(result.project.id);
+      setTitle(result.project.title);
+      setText(result.project.text);
+      setLanguage(result.project.language);
+      setVoiceName(result.project.voiceName);
+      setStyleId(result.project.styleId);
+      handleSelectTab('studio');
+      const engineLabel = result.engineUsed ? ` (${result.engineUsed})` : '';
+      return `Imported "${result.project.title}"${engineLabel} · ${result.cueCount} aligned cue${result.cueCount === 1 ? '' : 's'}.`;
+    }
+
+    setTitle(result.job.title);
+    setText(result.job.script);
+    setLanguage(result.job.language);
+    setVoiceName(result.job.voiceName);
+    setStyleId(result.job.styleId);
+    setSpeed(result.job.speed);
+    setPitchSemitones(result.job.pitchSemitones);
+    setMasteringPreset(result.job.masteringPreset);
+    handleSelectTab('studio');
+    return `Loaded VO job "${result.job.title}" into Studio.`;
   };
 
   const headerInfo: Record<AppTab, { title: string; subtitle: string }> = {
@@ -1130,6 +1194,8 @@ export default function App() {
               onSaveSpeedPitch={handleSaveSpeedPitch}
               onPromoteTake={handleOpenInStudio}
               onCreateMasterProject={handleCreateMasterProject}
+              onExportVoJob={handleExportVoJob}
+              onImportDriveArtifact={handleImportDriveArtifact}
               onApplySample={(sample) => {
                 setTitle(sample.title);
                 setText(sample.text);
@@ -1225,6 +1291,8 @@ export default function App() {
               offlineVoices={offlineVoices}
               onSaveClientApiKey={handleSaveClientApiKey}
               onClearClientApiKey={handleClearClientApiKey}
+              onExportVoJob={handleExportVoJob}
+              onImportDriveArtifact={handleImportDriveArtifact}
             />
           )}
         </main>

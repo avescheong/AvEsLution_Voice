@@ -123,7 +123,7 @@ function buildDeflatedZipArchive(entries: ZipEntryInput[]): Uint8Array {
     view.setUint16(offset + 32, 0, true);
     view.setUint16(offset + 34, 0, true);
     view.setUint16(offset + 36, 0, true);
-    view.setUint32(offset + 38, 0, true);
+    view.setUint32(offset + 38, 0x20, true);
     view.setUint32(offset + 42, localOffsets[i], true);
     out.set(item.nameBytes, offset + 46);
     offset += 46 + item.nameBytes.length;
@@ -153,14 +153,33 @@ function packageWindowsPortableZip(tag: string): string {
     'LICENSE',
     'README.md',
     'agent.md',
+    'HANDOVER_CURRENT.md',
+    'DRIVE_MANIFEST.json',
+    'requirements.txt',
     '.env.example',
+    'shared/expression_tags.json',
+    'scripts/vo_cli.py',
+    'scripts/vo_dsp.py',
+    'scripts/vo_onnx_engine.py',
+    '01_Inputs/sample_job.json',
+    '03_Models/reassemble_models.py',
     'offline_voices/README.md',
     'offline_voices/arthur/arthur_ref.wav',
     'offline_voices/arthur/arthur_ref.txt',
+    'offline_voices/arthur/arthur_ref_zh.wav',
+    'offline_voices/arthur/arthur_ref_zh.txt',
     'offline_voices/quentin/quentin_ref.wav',
     'offline_voices/quentin/quentin_ref.txt',
     'offline_voices/quentin/quentin_ref_zh.wav',
     'offline_voices/quentin/quentin_ref_zh.txt',
+    'offline_voices/clara/clara_ref.wav',
+    'offline_voices/clara/clara_ref.txt',
+    'offline_voices/clara/clara_ref_zh.wav',
+    'offline_voices/clara/clara_ref_zh.txt',
+    'offline_voices/miles/miles_ref.wav',
+    'offline_voices/miles/miles_ref.txt',
+    'offline_voices/miles/miles_ref_zh.wav',
+    'offline_voices/miles/miles_ref_zh.txt',
   ];
 
   const entries: ZipEntryInput[] = [];

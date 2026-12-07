@@ -318,7 +318,9 @@ export function isOfflineNeuralVoiceSupported(voiceName: VoiceName): boolean {
 }
 
 export function getAvailableOfflineVoices(): VoiceName[] {
-  return isArthurOfflineReady() ? ['ElderMan'] : [];
+  return isArthurOfflineReady()
+    ? ['OfflineQuentin', 'OfflineFemale', 'OfflineMale', 'ElderMan']
+    : [];
 }
 
 function resolvePublicVoiceWavPath(filename: string): string | null {
@@ -349,11 +351,56 @@ function resolvePublicVoiceWavPath(filename: string): string | null {
   return null;
 }
 
+const VOICE_STEM_DIR_MAP: Partial<Record<VoiceName, string>> = {
+  OfflineQuentin: 'quentin',
+  OfflineFemale: 'clara',
+  OfflineMale: 'miles',
+  ElderMan: 'arthur',
+};
+
+function resolveDedicatedStemRef(
+  paths: ArthurOfflinePaths,
+  voiceName: VoiceName,
+  language: LanguageCode
+): { refWav?: string; refText?: string } {
+  const stemKey = VOICE_STEM_DIR_MAP[voiceName];
+  if (!stemKey) return {};
+
+  const voiceRoot = path.resolve(paths.arthurDir, '..');
+  const stemDir = path.join(voiceRoot, stemKey);
+  const langSuffix = language === 'zh' ? '_zh' : '';
+  const candidates = [
+    {
+      wav: path.join(stemDir, `${stemKey}_ref${langSuffix}.wav`),
+      txt: path.join(stemDir, `${stemKey}_ref${langSuffix}.txt`),
+    },
+    {
+      wav: path.join(stemDir, `${stemKey}_ref.wav`),
+      txt: path.join(stemDir, `${stemKey}_ref.txt`),
+    },
+  ];
+
+  for (const cand of candidates) {
+    if (isNonEmptyFile(cand.wav) && isNonEmptyFile(cand.txt)) {
+      const refText = fs.readFileSync(cand.txt, 'utf8').trim();
+      if (refText) {
+        return { refWav: cand.wav, refText };
+      }
+    }
+  }
+  return {};
+}
+
 function resolveVoiceReferenceForWorker(
   paths: ArthurOfflinePaths,
   voiceName: VoiceName,
   language: LanguageCode
 ): { refWav?: string; refText?: string } {
+  const dedicated = resolveDedicatedStemRef(paths, voiceName, language);
+  if (dedicated.refWav && dedicated.refText) {
+    return dedicated;
+  }
+
   if (
     voiceName === 'OfflineQuentin' ||
     voiceName === 'OfflineFemale' ||
@@ -746,6 +793,8 @@ export async function synthesizeOfflineVoice(params: {
   language: LanguageCode;
   styleId: NarratorStyleId;
   voiceName?: VoiceName;
+  customRefWavBase64?: string;
+  customRefText?: string;
 }): Promise<{ base64Audio: string; mimeType: string }> {
   const trimmed = params.text.replace(/\r\n/g, '\n').trim();
   if (!trimmed) {
@@ -755,14 +804,31 @@ export async function synthesizeOfflineVoice(params: {
   const paths = resolveArthurOfflinePaths();
   if (!paths.ready) {
     throw new Error(
-      'Offline neural voice runtime was not found in offline_voices/arthur.'
+      'Offline neural voice runtime was not found in offline_voices/engine or offline_voices/arthur.'
     );
   }
 
   ensureCleanupHooks();
   const cfg = STYLE_CONFIG[params.styleId] ?? STYLE_CONFIG.documentary;
   const targetVoice = params.voiceName ?? 'ElderMan';
-  const voiceRef = resolveVoiceReferenceForWorker(paths, targetVoice, params.language);
+  const tempFiles: string[] = [];
+
+  let voiceRef = resolveVoiceReferenceForWorker(paths, targetVoice, params.language);
+  if (params.customRefWavBase64 && params.customRefWavBase64.trim().length > 64) {
+    const refBuf = Buffer.from(params.customRefWavBase64.trim(), 'base64');
+    if (refBuf.byteLength > 44 && refBuf.byteLength <= 15 * 1024 * 1024) {
+      const customRefWav = path.join(
+        os.tmpdir(),
+        `aveslution-custom-ref-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.wav`
+      );
+      fs.writeFileSync(customRefWav, refBuf);
+      tempFiles.push(customRefWav);
+      voiceRef = {
+        refWav: customRefWav,
+        refText: (params.customRefText ?? '').trim(),
+      };
+    }
+  }
 
   const chunks = buildSpeechChunks(trimmed, params.language, cfg.speed);
   if (chunks.length === 0) {
@@ -770,7 +836,6 @@ export async function synthesizeOfflineVoice(params: {
   }
 
   const pcmSegments: Float32Array[] = [];
-  const tempFiles: string[] = [];
 
   try {
     for (let i = 0; i < chunks.length; i++) {

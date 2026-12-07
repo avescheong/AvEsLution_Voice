@@ -740,6 +740,8 @@ export function createApiApp(): express.Express {
       styleId?: unknown;
       customNote?: unknown;
       customPersona?: unknown;
+      customRefWavBase64?: unknown;
+      customRefText?: unknown;
       preferOffline?: unknown;
     };
 
@@ -770,7 +772,16 @@ export function createApiApp(): express.Express {
         ? (body.styleId as NarratorStyleId)
         : 'documentary';
 
-    const canUseLocalNeural = isOfflineNeuralVoiceSupported(voiceName);
+    const customRefWavBase64 =
+      typeof body.customRefWavBase64 === 'string' && body.customRefWavBase64.trim().length > 64
+        ? body.customRefWavBase64.trim()
+        : undefined;
+    const customRefText =
+      typeof body.customRefText === 'string' ? body.customRefText.trim().slice(0, 600) : undefined;
+
+    const canUseLocalNeural =
+      isOfflineNeuralVoiceSupported(voiceName) ||
+      (Boolean(customRefWavBase64) && isArthurOfflineReady());
 
     try {
       const voiceProfile = getVoiceProfile(voiceName);
@@ -805,6 +816,8 @@ export function createApiApp(): express.Express {
           language,
           styleId,
           voiceName,
+          customRefWavBase64,
+          customRefText,
         });
         res.json({
           audioBase64: offlineResult.base64Audio,
@@ -812,7 +825,11 @@ export function createApiApp(): express.Express {
           language,
           voiceName,
           styleId,
-          engine: voiceName === 'ElderMan' ? 'offline-arthur' : 'offline-f5-tts',
+          engine: customRefWavBase64
+            ? 'offline-zero-shot-clone'
+            : voiceName === 'ElderMan'
+              ? 'offline-arthur'
+              : 'offline-f5-tts',
         });
         return;
       }

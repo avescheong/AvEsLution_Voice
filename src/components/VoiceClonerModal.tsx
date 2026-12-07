@@ -98,6 +98,7 @@ export function VoiceClonerModal({
   const [voiceName, setVoiceName] = useState('');
   const [roleLabel, setRoleLabel] = useState('Cloned Custom Voice');
   const [refFilename, setRefFilename] = useState<string | null>(null);
+  const [refTranscript, setRefTranscript] = useState('');
   const [refWavBytes, setRefWavBytes] = useState<Uint8Array | null>(null);
   const [refPreviewUrl, setRefPreviewUrl] = useState<string | null>(null);
   const [dna, setDna] = useState<VoiceAcousticDna | null>(null);
@@ -198,6 +199,11 @@ export function VoiceClonerModal({
         lang === 'en' ? 'Quentin Custom EN' : 'Quentin Custom ZH',
         'Narrator & Educator Clone'
       );
+      setRefTranscript(
+        lang === 'en'
+          ? 'Every second, billions of lines of code face a single question. What happens next? Without decision-making, a computer is just a fast calculator following one rigid track from top to bottom.'
+          : '2026年7月，在阳光洒落的槟城教室里，17位三阶班学生拿起了画笔与电脑。'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load reference sample.');
       setIsAnalyzing(false);
@@ -277,6 +283,7 @@ export function VoiceClonerModal({
         roleLabel: roleLabel.trim() || 'Cloned Voice',
         createdAt: Date.now(),
         referenceFilename: refFilename,
+        referenceTranscript: refTranscript.trim() || undefined,
         referenceWavBytes: refWavBytes,
         dna,
         baseStudioVoice: dna.recommendedBaseVoice,
@@ -505,6 +512,23 @@ export function VoiceClonerModal({
                 className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 focus:border-blue-700"
               />
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="clone-ref-transcript"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
+              Reference transcript <span className="text-slate-400 font-normal">(optional — enables 100% offline zero-shot cloning)</span>
+            </label>
+            <textarea
+              id="clone-ref-transcript"
+              rows={2}
+              value={refTranscript}
+              onChange={(e) => setRefTranscript(e.target.value)}
+              placeholder="Type the exact words spoken in your uploaded/recorded reference clip..."
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-700 resize-none"
+            />
           </div>
 
           {error && (

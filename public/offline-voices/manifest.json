@@ -1,15 +1,15 @@
 {
   "brand": "AvESLuTion Voice",
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T10:51:37.227Z",
-  "totalFiles": 54,
-  "totalBytes": 23524835,
+  "generatedAt": "2026-12-07T09:46:01.139Z",
+  "totalFiles": 64,
+  "totalBytes": 25804965,
   "packs": [
     {
       "key": "quentin",
       "voiceId": "OfflineQuentin",
       "name": "Quentin — Cloned Narrator & Educator",
-      "subtitle": "Warm Baritone · EN & ZH · 6 Narrator Styles + Clean Reference Stems",
+      "subtitle": "Warm Baritone · EN & ZH · 6 Narrator Styles + EN/ZH Reference Stems",
       "clipCount": 12,
       "stemCount": 4,
       "totalBytes": 5636728,
@@ -164,7 +164,7 @@
           "kind": "reference-stem",
           "voiceKey": "quentin",
           "language": "en",
-          "title": "Quentin Clean Reference Stem (English)",
+          "title": "Quentin Studio Reference Stem (English)",
           "bytes": 394638,
           "sha256": "a113a1cff90b8922f155a47aea217f4e4ed6b9f67c439796fb5981dc9720a569"
         },
@@ -184,7 +184,7 @@
           "kind": "reference-stem",
           "voiceKey": "quentin",
           "language": "zh",
-          "title": "Quentin Clean Reference Stem (Mandarin Chinese)",
+          "title": "Quentin Studio Reference Stem (Mandarin Chinese)",
           "bytes": 362478,
           "sha256": "eb8c2abccd07588cf2d71465054f68ae8ae9231367efe752045fe41b03125ab8"
         },
@@ -204,10 +204,10 @@
       "key": "clara",
       "voiceId": "OfflineFemale",
       "name": "Clara — Offline Female (Remastered)",
-      "subtitle": "Warm, Articulate, Silky Midrange · EN & ZH · 6 Narrator Styles",
+      "subtitle": "Warm, Articulate, Silky Midrange · EN & ZH · 6 Narrator Styles + EN/ZH Reference Stems",
       "clipCount": 12,
-      "stemCount": 0,
-      "totalBytes": 6023496,
+      "stemCount": 4,
+      "totalBytes": 6880222,
       "files": [
         {
           "filename": "clara-en-documentary.wav",
@@ -352,6 +352,46 @@
           "title": "克莱拉离线女声 — 广告解说",
           "bytes": 477678,
           "sha256": "9b68b75a69359749c6538dbe4bbf6f4f4c87f8cb7ee3fccccb6ab10d0f155b21"
+        },
+        {
+          "filename": "clara_ref.wav",
+          "repoPath": "offline_voices/clara/clara_ref.wav",
+          "kind": "reference-stem",
+          "voiceKey": "clara",
+          "language": "en",
+          "title": "Clara Studio Reference Stem (English)",
+          "bytes": 447918,
+          "sha256": "e884b61a022c7bc19e314aed4bcba304cae0d5804645e5642cc40c65d520e10d"
+        },
+        {
+          "filename": "clara_ref.txt",
+          "repoPath": "offline_voices/clara/clara_ref.txt",
+          "kind": "transcript",
+          "voiceKey": "clara",
+          "language": "en",
+          "title": "Clara Reference Transcript (English)",
+          "bytes": 123,
+          "sha256": "9017cc1e850107c274c6ba4818821bbadd614cd76493fe107a229afd084e16eb"
+        },
+        {
+          "filename": "clara_ref_zh.wav",
+          "repoPath": "offline_voices/clara/clara_ref_zh.wav",
+          "kind": "reference-stem",
+          "voiceKey": "clara",
+          "language": "zh",
+          "title": "Clara Studio Reference Stem (Mandarin Chinese)",
+          "bytes": 408558,
+          "sha256": "66a6bb2ebdcd72c2e10f9c64b269de793b39403ca5f25b85b879d34e2dfb06a4"
+        },
+        {
+          "filename": "clara_ref_zh.txt",
+          "repoPath": "offline_voices/clara/clara_ref_zh.txt",
+          "kind": "transcript",
+          "voiceKey": "clara",
+          "language": "zh",
+          "title": "Clara Reference Transcript (Mandarin Chinese)",
+          "bytes": 127,
+          "sha256": "ab0abcbd7344a23ca6c0154354222f9a8577f5c896d01ad102ed14f1048e84e6"
         }
       ]
     },
@@ -359,10 +399,10 @@
       "key": "miles",
       "voiceId": "OfflineMale",
       "name": "Miles — Offline Male",
-      "subtitle": "Bright, Lively, Clear Resonance · EN & ZH · 6 Narrator Styles",
+      "subtitle": "Bright, Lively, Clear Resonance · EN & ZH · 6 Narrator Styles + EN/ZH Reference Stems",
       "clipCount": 12,
-      "stemCount": 0,
-      "totalBytes": 5254824,
+      "stemCount": 4,
+      "totalBytes": 6115378,
       "files": [
         {
           "filename": "miles-en-documentary.wav",
@@ -507,6 +547,46 @@
           "title": "迈尔斯离线男声 — 广告解说",
           "bytes": 455358,
           "sha256": "277259c0151e0bbc28c4b23cc70ae0835223daf2a10ff84a2d75000b34089162"
+        },
+        {
+          "filename": "miles_ref.wav",
+          "repoPath": "offline_voices/miles/miles_ref.wav",
+          "kind": "reference-stem",
+          "voiceKey": "miles",
+          "language": "en",
+          "title": "Miles Studio Reference Stem (English)",
+          "bytes": 375870,
+          "sha256": "1437a3ad769ba8750fc7ce91c8ce2e80806769fbed7da728ca15443eb96a3012"
+        },
+        {
+          "filename": "miles_ref.txt",
+          "repoPath": "offline_voices/miles/miles_ref.txt",
+          "kind": "transcript",
+          "voiceKey": "miles",
+          "language": "en",
+          "title": "Miles Reference Transcript (English)",
+          "bytes": 114,
+          "sha256": "4d53a791f8c70dc18106643b9bfc932ddc568c23e3a746e3b47a639b3c4cc9ab"
+        },
+        {
+          "filename": "miles_ref_zh.wav",
+          "repoPath": "offline_voices/miles/miles_ref_zh.wav",
+          "kind": "reference-stem",
+          "voiceKey": "miles",
+          "language": "zh",
+          "title": "Miles Studio Reference Stem (Mandarin Chinese)",
+          "bytes": 484446,
+          "sha256": "41dea286198541b976402b18d444b3e971e440dbb768fe93b6889794dd71bb17"
+        },
+        {
+          "filename": "miles_ref_zh.txt",
+          "repoPath": "offline_voices/miles/miles_ref_zh.txt",
+          "kind": "transcript",
+          "voiceKey": "miles",
+          "language": "zh",
+          "title": "Miles Reference Transcript (Mandarin Chinese)",
+          "bytes": 124,
+          "sha256": "6821827cdde389837cb7336adcc946b799f977be7405c8eafa79c50a48f19b9a"
         }
       ]
     },
@@ -514,10 +594,10 @@
       "key": "arthur",
       "voiceId": "ElderMan",
       "name": "Arthur — Old Man · Aged Baritone",
-      "subtitle": "Seasoned Gravitas & Raspy Authority · EN & ZH · 6 Narrator Styles",
+      "subtitle": "Seasoned Gravitas & Raspy Authority · EN & ZH · 6 Narrator Styles + EN/ZH Reference Stems",
       "clipCount": 12,
-      "stemCount": 2,
-      "totalBytes": 6609787,
+      "stemCount": 4,
+      "totalBytes": 7172637,
       "files": [
         {
           "filename": "arthur-en-documentary.wav",
@@ -669,7 +749,7 @@
           "kind": "reference-stem",
           "voiceKey": "arthur",
           "language": "en",
-          "title": "Arthur Studio Reference Stem (Aged Baritone)",
+          "title": "Arthur Studio Reference Stem (English)",
           "bytes": 465678,
           "sha256": "bd62eafd5b3ddd81de6cbf783fe0fa612bdd055de6d9b0a6f30212f6b708f475"
         },
@@ -679,9 +759,29 @@
           "kind": "transcript",
           "voiceKey": "arthur",
           "language": "en",
-          "title": "Arthur Reference Transcript",
+          "title": "Arthur Reference Transcript (English)",
           "bytes": 93,
           "sha256": "1cb583bf9cd7c490ced77366b238c1b85604de2bc6c4dcc44d70a4031893d21b"
+        },
+        {
+          "filename": "arthur_ref_zh.wav",
+          "repoPath": "offline_voices/arthur/arthur_ref_zh.wav",
+          "kind": "reference-stem",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "title": "Arthur Studio Reference Stem (Mandarin Chinese)",
+          "bytes": 562732,
+          "sha256": "fa66003fa008dd9a7e11a943af55e63e10f77d3e77f30bd12c8796af27f0fc83"
+        },
+        {
+          "filename": "arthur_ref_zh.txt",
+          "repoPath": "offline_voices/arthur/arthur_ref_zh.txt",
+          "kind": "transcript",
+          "voiceKey": "arthur",
+          "language": "zh",
+          "title": "Arthur Reference Transcript (Mandarin Chinese)",
+          "bytes": 118,
+          "sha256": "da2eebe73a801433b605b22f93c90a8cddd33eb0f13085d9bea962d559cc1dde"
         }
       ]
     }

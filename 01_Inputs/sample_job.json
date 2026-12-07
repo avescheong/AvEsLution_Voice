@@ -1,0 +1,40 @@
+{
+  "brand": "AvESLuTion Voice",
+  "schemaVersion": 1,
+  "jobId": "sample-bilingual-vo-01",
+  "title": "AvESLuTion Voice — Closed-Loop Bilingual Demo",
+  "language": "en",
+  "voiceName": "OfflineQuentin",
+  "styleId": "documentary",
+  "targetLufs": -16,
+  "masteringPreset": "studio",
+  "autoTagIntensity": "none",
+  "speed": 1.0,
+  "pitchSemitones": 0,
+  "turns": [
+    {
+      "speaker": "Quentin",
+      "voiceName": "OfflineQuentin",
+      "language": "en",
+      "styleId": "documentary",
+      "text": "[thoughtful] Every great story starts with a single human voice. [short pause] Now AvESLuTion Voice renders mastered narration end-to-end from Google Drive with zero API keys.",
+      "pauseAfterMs": 360
+    },
+    {
+      "speaker": "Clara",
+      "voiceName": "OfflineFemale",
+      "language": "zh",
+      "styleId": "conversational",
+      "text": "[warm] 欢迎来到 AvESLuTion Voice 闭环离线配音工作流。[short pause] 中英双语播报与精准字幕同步生成，即刻导出放送级音频！",
+      "pauseAfterMs": 320
+    },
+    {
+      "speaker": "Arthur",
+      "voiceName": "ElderMan",
+      "language": "en",
+      "styleId": "storyteller",
+      "text": "[nostalgic] Pull up a chair by the harbor window, friend—[dramatic pause] the finest stories are worth telling well.",
+      "pauseAfterMs": 240
+    }
+  ]
+}
