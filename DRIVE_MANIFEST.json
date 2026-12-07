@@ -30,10 +30,17 @@
       "purpose": "Superseded takes and legacy assets"
     }
   },
+  "driveTransferPolicy": {
+    "hardPerFileDownloadLimitMb": 10,
+    "recommendedChunkMb": 8,
+    "warnAboveChunkMb": 9.5,
+    "agentRule": "Never download files >10 MB (such as AvESLuTion-Voice-Offline-Voices-All.zip or unsplit .onnx/.bin files) via Drive MCP. Always pull 03_Models/*.part_XXX (<=8 MB each) + SHA256SUMS.txt or individual <1 MB WAVs from public/offline-voices/ and offline_voices/<voice>/."
+  },
   "entrypoints": {
     "headlessCli": "scripts/vo_cli.py",
     "pythonDsp": "scripts/vo_dsp.py",
     "onnxEngine": "scripts/vo_onnx_engine.py",
+    "onnxModelPrep": "scripts/prepare_onnx_models.py",
     "f5Worker": "scripts/arthur_f5_worker.py",
     "modelReassembler": "03_Models/reassemble_models.py",
     "sharedExpressionTags": "shared/expression_tags.json",
@@ -70,6 +77,7 @@
   },
   "archives": {
     "allOfflineVoicesZip": "offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip",
+    "allOfflineVoicesZipNote": "GitHub/local bundle (~21 MB); exceeds 10 MB Drive MCP limit—agents must pull individual <1 MB WAVs instead.",
     "offlineVoicesManifest": "public/offline-voices/manifest.json"
   }
 }

@@ -25,7 +25,7 @@ All 48 individual style WAV clips and `manifest.json` live in [`../public/offlin
 ## Two Unlimited Offline Custom-Script Engines
 
 ### 1. Air-Gapped Cloud VM / CPU ONNX Engine (`../03_Models/`)
-For Linux VMs with **no GPU**, **no Bun**, **no PyTorch**, and **no outbound internet**, place lightweight Kokoro-82M or Piper VITS `.onnx` weights (split into <25 MB chunks via `03_Models/reassemble_models.py`) inside [`../03_Models/`](../03_Models/) and run:
+For Linux VMs with **no GPU**, **no Bun**, **no PyTorch**, and **no outbound internet**, prepare lightweight Kokoro-82M INT8 weights + `voices-v1.0.bin` (automatically split into Drive-safe **`<= 8 MB`** chunks via `bun run setup:onnx-models` / `03_Models/reassemble_models.py` to stay below the hard 10 MB Drive agent download cap) inside [`../03_Models/`](../03_Models/) and run:
 
 ```bash
 python3 scripts/vo_cli.py \

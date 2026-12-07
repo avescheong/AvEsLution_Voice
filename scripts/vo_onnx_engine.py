@@ -3,11 +3,20 @@ AvESLuTion Voice — Lightweight Air-Gapped CPU ONNX TTS Engine + Pure-Python EN
 
 Runs strictly on `onnxruntime` + `numpy` (zero PyTorch, zero GPU, zero `espeak-ng`,
 zero outbound internet). Supports self-hosted weights placed in `03_Models/`:
-  - Kokoro-82M ONNX (`kokoro-v1.0.onnx` / `kokoro-v1.0.int8.onnx` + `voices-v1.0.bin`/`.npz`)
+  - Kokoro-82M v1.0 ONNX (`kokoro-v1.0.int8.onnx` or `kokoro-v1.0.onnx` +
+    `voices-v1.0.bin` `.npz` archive or `voices-v1.0.npz`)
   - Piper VITS ONNX (`*.onnx` + matching `*.onnx.json` config)
 
-Automatically invokes `03_Models/reassemble_models.py` if Drive `.part_*` chunks
-are present and need reassembly before loading.
+Verified Kokoro-82M v1.0 ONNX tensor contract:
+  - `tokens` (thewh1teagle/kokoro-onnx) or `input_ids` (HF ONNX): `int64` `[1, N]`
+    where `N = len(phonemes) + 2` (`[0, *phonemes, 0]`, max `len(phonemes) <= 510`)
+  - `style`: `float32` `[1, 256]` indexed by unpadded phoneme token count `len(phonemes)`
+    from the `voices-v1.0.bin` (NumPy `.npz`) archive
+  - `speed`: `float32` `[1]`
+  - Output: 24 kHz `float32` mono waveform
+
+Automatically invokes `03_Models/reassemble_models.py` if Drive `<= 8 MB`
+`.part_XXX` chunks are present and need reassembly before loading.
 """
 
 from __future__ import annotations
@@ -17,8 +26,9 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 try:
     import numpy as np  # type: ignore
@@ -33,22 +43,41 @@ except ImportError:  # pragma: no cover
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODELS_DIR = REPO_ROOT / "03_Models"
+KOKORO_MAX_PHONEME_TOKENS = 510
+KOKORO_SAMPLE_RATE = 24000
 
-# Default Kokoro-82M IPA vocabulary (subset + punctuation used by Kokoro v1.0 ONNX)
+# Complete official Kokoro-82M v1.0 IPA vocabulary (matches hexgrad/Kokoro-82M & kokoro-onnx)
 KOKORO_DEFAULT_VOCAB: Dict[str, int] = {
     ";": 1, ":": 2, ",": 3, ".": 4, "!": 5, "?": 6, "—": 9, "…": 10,
-    '"': 11, "(": 12, ")": 13, " ": 16,
-    "A": 24, "I": 25, "O": 31, "Q": 33, "S": 35, "T": 36, "W": 39, "Y": 41,
+    '"': 11, "(": 12, ")": 13, "“": 14, "”": 15, " ": 16, "\u0303": 17,
+    "ʣ": 18, "ʥ": 19, "ʦ": 20, "ʨ": 21, "ᵝ": 22, "\uab67": 23,
+    "A": 24, "I": 25, "O": 31, "Q": 33, "S": 35, "T": 36, "W": 39, "Y": 41, "ᵊ": 42,
     "a": 43, "b": 44, "c": 45, "d": 46, "e": 47, "f": 48, "h": 50, "i": 51,
     "j": 52, "k": 53, "l": 54, "m": 55, "n": 56, "o": 57, "p": 58, "q": 59,
     "r": 60, "s": 61, "t": 62, "u": 63, "v": 64, "w": 65, "x": 66, "y": 67,
-    "z": 68, "ɑ": 69, "ɐ": 70, "ɒ": 71, "æ": 72, "ɔ": 76, "ɕ": 77, "ə": 83,
-    "ɛ": 86, "ɜ": 87, "ɡ": 92, "ɪ": 102, "ŋ": 112, "ɹ": 123, "ʃ": 131,
-    "ʊ": 135, "ʌ": 138, "ʒ": 147, "ˈ": 156, "ˌ": 157, "ː": 158, "θ": 119,
-    "ð": 81, "tʃ": 131, "dʒ": 147,
+    "z": 68, "ɑ": 69, "ɐ": 70, "ɒ": 71, "æ": 72, "β": 75, "ɔ": 76, "ɕ": 77,
+    "ç": 78, "ɖ": 80, "ð": 81, "ʤ": 82, "ə": 83, "ɚ": 85, "ɛ": 86, "ɜ": 87,
+    "ɟ": 90, "ɡ": 92, "ɥ": 99, "ɨ": 101, "ɪ": 102, "ʝ": 103, "ɯ": 110, "ɰ": 111,
+    "ŋ": 112, "ɳ": 113, "ɲ": 114, "ɴ": 115, "ø": 116, "ɸ": 118, "θ": 119, "œ": 120,
+    "ɹ": 123, "ɾ": 125, "ɻ": 126, "ʁ": 128, "ɽ": 129, "ʂ": 130, "ʃ": 131, "ʈ": 132,
+    "ʧ": 133, "ʊ": 135, "ʋ": 136, "ʌ": 138, "ɣ": 139, "ɤ": 140, "χ": 142, "ʎ": 143,
+    "ʒ": 147, "ʔ": 148,
+    "ˈ": 156, "ˌ": 157, "ː": 158, "ʰ": 162, "ʲ": 164,
+    "↓": 169, "→": 171, "↗": 172, "↘": 173, "ᵻ": 177,
 }
 
-# Mapping AvESLuTion Voice IDs to Kokoro-82M voice embedding keys
+# Normalize multi-character IPA affricates to Kokoro v1.0 single-char ligatures
+KOKORO_IPA_LIGATURES: List[Tuple[str, str]] = [
+    ("tʃ", "ʧ"),
+    ("dʒ", "ʤ"),
+    ("tɕ", "ʨ"),
+    ("dʑ", "ʥ"),
+    ("ts", "ʦ"),
+    ("dz", "ʣ"),
+    ("ʐ", "ɻ"),
+]
+
+# Mapping AvESLuTion Voice IDs to Kokoro-82M v1.0 voice embedding keys in voices-v1.0.bin
 KOKORO_VOICE_MAP: Dict[Tuple[str, str], str] = {
     ("OfflineQuentin", "en"): "bm_george",
     ("OfflineQuentin", "zh"): "zm_yunxi",
@@ -60,8 +89,14 @@ KOKORO_VOICE_MAP: Dict[Tuple[str, str], str] = {
     ("ElderMan", "zh"): "zm_yunyang",
     ("Kore", "en"): "af_heart",
     ("Kore", "zh"): "zf_xiaobei",
+    ("Puck", "en"): "am_michael",
+    ("Puck", "zh"): "zm_yunjian",
     ("Charon", "en"): "am_adam",
     ("Charon", "zh"): "zm_yunxi",
+    ("Fenrir", "en"): "am_fenrir",
+    ("Fenrir", "zh"): "zm_yunyang",
+    ("Zephyr", "en"): "af_sky",
+    ("Zephyr", "zh"): "zf_xiaoni",
 }
 
 # --- Pure-Python Zero-Dependency EN/ZH Grapheme-to-Phoneme (No espeak-ng needed!) ---
@@ -74,16 +109,17 @@ EN_COMMON_LEXICON: Dict[str, str] = {
     "have": "hæv", "not": "nɑt", "but": "bʌt", "what": "wʌt", "all": "ɔːl",
     "your": "jʊɹ", "can": "kæn", "into": "ɪntuː", "welcome": "wɛlkəm",
     "voice": "vɔɪs", "audio": "ɔːdioʊ", "studio": "stuːdioʊ", "offline": "ɔːflaɪn",
-    "speech": "spiːtʃ", "story": "stɔːɹi", "world": "wɜːɹld", "future": "fjuːtʃəɹ",
+    "speech": "spiːʧ", "story": "stɔːɹi", "world": "wɜːɹld", "future": "fjuːʧəɹ",
     "aveslution": "eɪvɪsluːʃən", "quentin": "kwɛntɪn", "clara": "klɑːɹə",
     "miles": "maɪlz", "arthur": "ɑːɹθəɹ", "python": "paɪθɑn", "hello": "həloʊ",
     "good": "ɡʊd", "evening": "iːvnɪŋ", "morning": "mɔːɹnɪŋ", "today": "tədeɪ",
-    "chinese": "tʃaɪniːz", "english": "ɪŋɡlɪʃ", "broadcast": "bɹɔːdkæst",
+    "chinese": "ʧaɪniːz", "english": "ɪŋɡlɪʃ", "broadcast": "bɹɔːdkæst",
+    "neural": "njʊɹəl", "engine": "ɛnʤɪn", "google": "ɡuːɡəl", "drive": "dɹaɪv",
 }
 
 EN_DIGRAPH_RULES: List[Tuple[str, str]] = [
-    ("tion", "ʃən"), ("sion", "ʒən"), ("igh", "aɪ"), ("tch", "tʃ"),
-    ("ough", "oʊ"), ("th", "θ"), ("sh", "ʃ"), ("ch", "tʃ"), ("ph", "f"),
+    ("tion", "ʃən"), ("sion", "ʒən"), ("igh", "aɪ"), ("tch", "ʧ"),
+    ("ough", "oʊ"), ("th", "θ"), ("sh", "ʃ"), ("ch", "ʧ"), ("ph", "f"),
     ("ng", "ŋ"), ("qu", "kw"), ("ck", "k"), ("ee", "iː"), ("oo", "uː"),
     ("ea", "iː"), ("ai", "eɪ"), ("ay", "eɪ"), ("oa", "oʊ"), ("oi", "ɔɪ"),
     ("oy", "ɔɪ"), ("ou", "aʊ"), ("ow", "oʊ"), ("ar", "ɑːɹ"), ("er", "əɹ"),
@@ -92,21 +128,21 @@ EN_DIGRAPH_RULES: List[Tuple[str, str]] = [
 
 EN_CHAR_MAP: Dict[str, str] = {
     "a": "æ", "b": "b", "c": "k", "d": "d", "e": "ɛ", "f": "f", "g": "ɡ",
-    "h": "h", "i": "ɪ", "j": "dʒ", "k": "k", "l": "l", "m": "m", "n": "n",
+    "h": "h", "i": "ɪ", "j": "ʤ", "k": "k", "l": "l", "m": "m", "n": "n",
     "o": "ɑ", "p": "p", "q": "k", "r": "ɹ", "s": "s", "t": "t", "u": "ʌ",
     "v": "v", "w": "w", "x": "ks", "y": "j", "z": "z",
 }
 
-# Compact Mandarin CJK -> IPA approximation for pure-Python offline G2P
+# Compact Mandarin CJK -> Kokoro-compatible IPA approximation for pure-Python offline G2P
 ZH_COMMON_PHONEMES: Dict[str, str] = {
     "你": "ni", "好": "xao", "欢": "xuan", "迎": "iŋ", "来": "lai", "到": "tao",
-    "语": "y", "音": "in", "工": "kʊŋ", "作": "tsuo", "室": "ʂʐ", "离": "li",
-    "线": "ɕiɛn", "中": "tʂʊŋ", "文": "wən", "英": "iŋ", "故": "ku", "事": "ʂʐ",
-    "声": "ʂəŋ", "听": "tʰiŋ", "众": "tʂʊŋ", "晚": "wan", "上": "ʂaŋ", "今": "tɕin",
-    "天": "tʰiɛn", "我": "wo", "们": "mən", "的": "tə", "是": "ʂʐ", "在": "tsai",
-    "一": "i", "不": "pu", "了": "lə", "人": "ʐən", "这": "tʂə", "有": "iou",
-    "大": "ta", "和": "xə", "为": "wei", "让": "ʐaŋ", "更": "kəŋ", "清": "tɕʰiŋ",
-    "晰": "ɕi", "自": "tsz", "然": "ʐan", "温": "wən", "暖": "nuan", "全": "tɕʰyɛn",
+    "语": "y", "音": "in", "工": "kʊŋ", "作": "ʦuo", "室": "ʂɻ", "离": "li",
+    "线": "ɕiɛn", "中": "ʈʂʊŋ", "文": "wən", "英": "iŋ", "故": "ku", "事": "ʂɻ",
+    "声": "ʂəŋ", "听": "tʰiŋ", "众": "ʈʂʊŋ", "晚": "wan", "上": "ʂaŋ", "今": "ʨin",
+    "天": "tʰiɛn", "我": "wo", "们": "mən", "的": "tə", "是": "ʂɻ", "在": "ʦai",
+    "一": "i", "不": "pu", "了": "lə", "人": "ɻən", "这": "ʈʂə", "有": "iou",
+    "大": "ta", "和": "xə", "为": "wei", "让": "ɻaŋ", "更": "kəŋ", "清": "ʨʰiŋ",
+    "晰": "ɕi", "自": "ʦɻ", "然": "ɻan", "温": "wən", "暖": "nuan", "全": "ʨʰyɛn",
     "新": "ɕin", "双": "ʂuaŋ", "播": "po", "报": "pao", "旁": "pʰaŋ", "白": "pai",
 }
 
@@ -159,13 +195,199 @@ def text_to_ipa(text: str, language: str = "en") -> str:
     return " ".join(out).strip()
 
 
-def encode_phonemes_to_ids(ipa_text: str, vocab: Dict[str, int]) -> List[int]:
-    ids: List[int] = [0]
-    for ch in ipa_text:
+def normalize_ipa_for_kokoro(ipa_text: str) -> str:
+    normalized = ipa_text
+    for src, dst in KOKORO_IPA_LIGATURES:
+        normalized = normalized.replace(src, dst)
+    return normalized
+
+
+def encode_phonemes_to_ids(
+    ipa_text: str,
+    vocab: Dict[str, int],
+    max_phonemes: int = KOKORO_MAX_PHONEME_TOKENS,
+) -> List[int]:
+    """Encodes IPA text to Kokoro padded token IDs: `[0, *phonemes[:max_phonemes], 0]`."""
+    normalized = normalize_ipa_for_kokoro(ipa_text)
+    phoneme_ids: List[int] = []
+    for ch in normalized:
         if ch in vocab:
-            ids.append(int(vocab[ch]))
-    ids.append(0)
-    return ids
+            phoneme_ids.append(int(vocab[ch]))
+    if len(phoneme_ids) > max_phonemes:
+        phoneme_ids = phoneme_ids[:max_phonemes]
+    return [0, *phoneme_ids, 0]
+
+
+def chunk_phoneme_id_sequences(
+    ipa_text: str,
+    vocab: Dict[str, int],
+    max_phonemes: int = KOKORO_MAX_PHONEME_TOKENS,
+) -> List[List[int]]:
+    """Splits long IPA strings cleanly into <=510-phoneme Kokoro chunks (never silently truncates)."""
+    normalized = normalize_ipa_for_kokoro(ipa_text)
+    raw_ids = [int(vocab[ch]) for ch in normalized if ch in vocab]
+    if not raw_ids:
+        return [[0, 16, 0]]
+    if len(raw_ids) <= max_phonemes:
+        return [[0, *raw_ids, 0]]
+
+    space_id = vocab.get(" ", 16)
+    break_ids = {vocab.get(p, -1) for p in (".", "!", "?", ";", ":", ",")}
+    chunks: List[List[int]] = []
+    start = 0
+    total = len(raw_ids)
+    while start < total:
+        end = min(total, start + max_phonemes)
+        if end < total:
+            # Prefer splitting on punctuation or whitespace in the trailing 30% window
+            floor = start + int(max_phonemes * 0.65)
+            split_at = -1
+            for idx in range(end - 1, floor - 1, -1):
+                if raw_ids[idx] in break_ids:
+                    split_at = idx + 1
+                    break
+            if split_at == -1:
+                for idx in range(end - 1, floor - 1, -1):
+                    if raw_ids[idx] == space_id:
+                        split_at = idx + 1
+                        break
+            if split_at > start:
+                end = split_at
+        piece = raw_ids[start:end]
+        if piece:
+            chunks.append([0, *piece, 0])
+        start = end
+    return chunks
+
+
+def resolve_kokoro_voice_key(
+    voice_name: str,
+    language: str,
+    available_keys: Sequence[str],
+) -> Optional[str]:
+    """Resolves AvESLuTion Voice ID -> Kokoro-82M voice key present in voices-v1.0.bin."""
+    if not available_keys:
+        return None
+    avail_set = set(available_keys)
+    preferred = KOKORO_VOICE_MAP.get((voice_name, language), "bm_george" if language == "en" else "zm_yunxi")
+    if preferred in avail_set:
+        return preferred
+    # Direct key pass-through if user supplied a raw Kokoro ID (e.g. "af_heart")
+    if voice_name in avail_set:
+        return voice_name
+    # Fallback by language prefix (e.g. "zm_" / "zf_" for zh, "bm_" / "am_" / "af_" for en)
+    prefixes = ("zm_", "zf_") if language == "zh" else ("bm_", "am_", "af_", "bf_")
+    for pref in prefixes:
+        for key in available_keys:
+            if key.startswith(pref):
+                return key
+    return available_keys[0]
+
+
+def compute_kokoro_style_index(token_ids: Sequence[int], table_len: int) -> int:
+    """
+    Matches `thewh1teagle/kokoro-onnx` v1.0 style indexing:
+    `token_ids` is `[0, *phonemes, 0]`, so unpadded phoneme length is `len(token_ids) - 2`.
+    """
+    if table_len <= 1:
+        return 0
+    phoneme_len = max(0, len(token_ids) - 2)
+    return min(phoneme_len, table_len - 1)
+
+
+def is_npz_archive_file(path: Path) -> bool:
+    """Detects NumPy `.npz` ZIP archives regardless of `.bin` vs `.npz` file extension."""
+    try:
+        return zipfile.is_zipfile(path)
+    except OSError:
+        return False
+
+
+def load_kokoro_voices_file(voices_path: str) -> Any:
+    """
+    Loads `voices-v1.0.bin` (which in `kokoro-onnx` v1.0 is a NumPy `.npz` archive)
+    or a `.npz` archive, with safe fallback to raw flat float32 `.bin` embeddings.
+    """
+    assert np is not None
+    p = Path(voices_path)
+    if is_npz_archive_file(p) or p.suffix.lower() == ".npz":
+        with np.load(voices_path, allow_pickle=False) as archive:
+            return {k: np.asarray(archive[k], dtype=np.float32) for k in archive.files}
+    raw = np.fromfile(voices_path, dtype=np.float32)
+    usable = (raw.size // 256) * 256
+    if usable < 256:
+        raise ValueError(f"Kokoro voices file is too small or corrupt: {voices_path}")
+    return raw[:usable].reshape(-1, 1, 256)
+
+
+def select_kokoro_style_vector(
+    voices: Any,
+    token_ids: Sequence[int],
+    voice_name: str,
+    language: str,
+) -> Any:
+    """Extracts exact `float32 [1, 256]` Kokoro style vector indexed by phoneme token length."""
+    assert np is not None
+    if voices is None:
+        return np.zeros((1, 256), dtype=np.float32)
+
+    emb = None
+    if isinstance(voices, Mapping):
+        key = resolve_kokoro_voice_key(voice_name, language, list(voices.keys()))
+        if key is not None:
+            emb = np.asarray(voices[key], dtype=np.float32)
+    elif hasattr(voices, "files"):
+        key = resolve_kokoro_voice_key(voice_name, language, list(voices.files))
+        if key is not None:
+            emb = np.asarray(voices[key], dtype=np.float32)
+    elif isinstance(voices, np.ndarray) and voices.size >= 256:
+        emb = np.asarray(voices, dtype=np.float32)
+
+    if emb is None or emb.size < 256:
+        return np.zeros((1, 256), dtype=np.float32)
+
+    if emb.ndim == 1:
+        return emb[:256].reshape(1, 256).astype(np.float32)
+    idx = compute_kokoro_style_index(token_ids, int(emb.shape[0]))
+    return emb[idx].reshape(1, 256).astype(np.float32)
+
+
+def build_kokoro_feed(
+    token_ids: Sequence[int],
+    voices: Any,
+    voice_name: str,
+    language: str,
+    speed: float,
+    input_names: Sequence[str],
+) -> Dict[str, Any]:
+    """
+    Constructs exact Kokoro-82M v1.0 ONNX Runtime input feed dictionary:
+      - `tokens` or `input_ids`: `int64` `[1, N]`
+      - `style`: `float32` `[1, 256]`
+      - `speed`: `float32` `[1]`
+    """
+    assert np is not None
+    names = set(input_names)
+    tokens_arr = np.asarray([list(token_ids)], dtype=np.int64)
+    style_vec = select_kokoro_style_vector(voices, token_ids, voice_name, language)
+    clamped_speed = max(0.5, min(2.0, float(speed)))
+    speed_arr = np.asarray([clamped_speed], dtype=np.float32)
+
+    feed: Dict[str, Any] = {}
+    if "tokens" in names:
+        feed["tokens"] = tokens_arr
+    elif "input_ids" in names:
+        feed["input_ids"] = tokens_arr
+    else:
+        raise RuntimeError(
+            f"Unsupported Kokoro ONNX input schema: expected 'tokens' or 'input_ids', got {sorted(names)}"
+        )
+
+    if "style" in names:
+        feed["style"] = style_vec
+    if "speed" in names:
+        feed["speed"] = speed_arr
+    return feed
 
 
 def maybe_reassemble_models(models_dir: Path) -> None:
@@ -196,23 +418,30 @@ def discover_onnx_models(models_dir: Path = DEFAULT_MODELS_DIR) -> Dict[str, Any
     if not onnx_files:
         return {
             "ready": False,
-            "reason": f"No .onnx model weights found in {models_dir}. Place Kokoro-82M or Piper VITS ONNX weights in 03_Models/.",
+            "reason": (
+                f"No .onnx model weights found in {models_dir}. "
+                "Run `bun run setup:onnx-models` on a connected PC to prepare Drive-safe <=8 MB "
+                "Kokoro-82M chunks in 03_Models/."
+            ),
         }
 
-    # Prefer Kokoro-82M if present
-    for candidate in onnx_files:
-        if "kokoro" in candidate.name.lower():
-            voices_npz = next(models_dir.glob("voices*.npz"), None)
-            voices_bin = next(models_dir.glob("voices*.bin"), None)
-            vocab_json = next(models_dir.glob("*vocab*.json"), None)
-            return {
-                "ready": ort is not None and np is not None,
-                "modelType": "kokoro",
-                "modelPath": str(candidate),
-                "voicesPath": str(voices_npz or voices_bin) if (voices_npz or voices_bin) else None,
-                "vocabPath": str(vocab_json) if vocab_json else None,
-                "reason": None if (ort is not None and np is not None) else "onnxruntime/numpy not installed",
-            }
+    # Prefer Kokoro-82M (int8 preferred on CPU over fp32 if both exist)
+    kokoro_candidates = [p for p in onnx_files if "kokoro" in p.name.lower()]
+    if kokoro_candidates:
+        kokoro_candidates.sort(key=lambda p: (0 if "int8" in p.name.lower() else 1, p.name))
+        candidate = kokoro_candidates[0]
+        voices_bin = next(models_dir.glob("voices*.bin"), None)
+        voices_npz = next(models_dir.glob("voices*.npz"), None)
+        voices_file = voices_bin or voices_npz
+        vocab_json = next(models_dir.glob("*vocab*.json"), None)
+        return {
+            "ready": ort is not None and np is not None,
+            "modelType": "kokoro",
+            "modelPath": str(candidate),
+            "voicesPath": str(voices_file) if voices_file else None,
+            "vocabPath": str(vocab_json) if vocab_json else None,
+            "reason": None if (ort is not None and np is not None) else "onnxruntime/numpy not installed",
+        }
 
     # Otherwise check Piper VITS (*.onnx + *.onnx.json)
     for candidate in onnx_files:
@@ -233,7 +462,7 @@ def discover_onnx_models(models_dir: Path = DEFAULT_MODELS_DIR) -> Dict[str, Any
 
 
 class OnnxTtsBackend:
-    """Air-gapped CPU ONNX Runtime TTS backend supporting Kokoro-82M and Piper VITS."""
+    """Air-gapped CPU ONNX Runtime TTS backend supporting Kokoro-82M v1.0 and Piper VITS."""
 
     def __init__(self, models_dir: Path = DEFAULT_MODELS_DIR) -> None:
         self.models_dir = models_dir
@@ -268,11 +497,8 @@ class OnnxTtsBackend:
                     if isinstance(loaded, dict):
                         self._vocab = {str(k): int(v) for k, v in loaded.items()}
             voices_path = self.info.get("voicesPath")
-            if voices_path and voices_path.endswith(".npz"):
-                self._voices = np.load(voices_path)
-            elif voices_path and voices_path.endswith(".bin"):
-                raw = np.fromfile(voices_path, dtype=np.float32)
-                self._voices = raw.reshape(-1, 1, 256)
+            if voices_path:
+                self._voices = load_kokoro_voices_file(voices_path)
         elif self.info["modelType"] == "piper":
             with open(self.info["configPath"], "r", encoding="utf-8") as fh:
                 self._piper_cfg = json.load(fh)
@@ -289,33 +515,29 @@ class OnnxTtsBackend:
 
         ipa = text_to_ipa(text, language)
         if self.info["modelType"] == "kokoro":
-            token_ids = encode_phonemes_to_ids(ipa, self._vocab)[:510]
-            tokens_arr = np.array([token_ids], dtype=np.int64)
-            style_vec = np.zeros((1, 256), dtype=np.float32)
-            if self._voices is not None:
-                key = KOKORO_VOICE_MAP.get((voice_name, language), "bm_george")
-                if hasattr(self._voices, "files") and key in self._voices.files:
-                    emb = self._voices[key]
-                    idx = min(len(token_ids), emb.shape[0] - 1) if emb.ndim >= 2 else 0
-                    style_vec = emb[idx].reshape(1, 256).astype(np.float32)
-                elif isinstance(self._voices, np.ndarray) and self._voices.size >= 256:
-                    idx = min(len(token_ids), self._voices.shape[0] - 1)
-                    style_vec = self._voices[idx].reshape(1, 256).astype(np.float32)
+            input_names = [inp.name for inp in self._session.get_inputs()]
+            token_chunks = chunk_phoneme_id_sequences(ipa, self._vocab, max_phonemes=KOKORO_MAX_PHONEME_TOKENS)
+            segments: List[Any] = []
+            for token_ids in token_chunks:
+                feed = build_kokoro_feed(
+                    token_ids=token_ids,
+                    voices=self._voices,
+                    voice_name=voice_name,
+                    language=language,
+                    speed=speed,
+                    input_names=input_names,
+                )
+                outputs = self._session.run(None, feed)
+                part_audio = np.asarray(outputs[0], dtype=np.float32).reshape(-1)
+                part_audio = np.nan_to_num(part_audio, nan=0.0, posinf=0.0, neginf=0.0)
+                part_audio = np.clip(part_audio, -1.0, 1.0)
+                if part_audio.size > 0:
+                    segments.append(part_audio)
 
-            input_names = {inp.name for inp in self._session.get_inputs()}
-            feed: Dict[str, Any] = {}
-            if "tokens" in input_names:
-                feed["tokens"] = tokens_arr
-            elif "input_ids" in input_names:
-                feed["input_ids"] = tokens_arr
-            if "style" in input_names:
-                feed["style"] = style_vec
-            if "speed" in input_names:
-                feed["speed"] = np.array([float(speed)], dtype=np.float32)
-
-            outputs = self._session.run(None, feed)
-            audio = np.asarray(outputs[0], dtype=np.float32).reshape(-1)
-            return audio.tolist(), 24000
+            if not segments:
+                raise RuntimeError("Kokoro-82M ONNX returned empty audio output.")
+            audio = segments[0] if len(segments) == 1 else np.concatenate(segments)
+            return audio.tolist(), KOKORO_SAMPLE_RATE
 
         # Piper VITS ONNX path
         cfg = self._piper_cfg or {}
@@ -346,4 +568,5 @@ class OnnxTtsBackend:
 
         outputs = self._session.run(None, feed_piper)
         audio = np.asarray(outputs[0], dtype=np.float32).reshape(-1)
+        audio = np.clip(np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0), -1.0, 1.0)
         return audio.tolist(), sample_rate

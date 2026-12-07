@@ -161,6 +161,7 @@ function packageWindowsPortableZip(tag: string): string {
     'scripts/vo_cli.py',
     'scripts/vo_dsp.py',
     'scripts/vo_onnx_engine.py',
+    'scripts/prepare_onnx_models.py',
     '01_Inputs/sample_job.json',
     '03_Models/reassemble_models.py',
     'offline_voices/README.md',

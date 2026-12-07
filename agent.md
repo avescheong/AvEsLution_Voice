@@ -21,12 +21,16 @@
 Whenever an AI agent is pointed at the `AvEsLuTion_Voice_Studio` Google Drive folder or a Linux VM checkout (no Bun, no GPU, no internet):
 
 1. **O(1) Discovery**: Read [`HANDOVER_CURRENT.md`](HANDOVER_CURRENT.md) and [`DRIVE_MANIFEST.json`](DRIVE_MANIFEST.json) first.
-2. **Verify Model Chunks (if using ONNX)**:
+2. **Drive Retrieval Rule (Hard 10 MB Per-File Cap — CRITICAL)**:
+   - **Never** download any file `> 10 MB` (such as `offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip` at ~21 MB or unsplit `.onnx`/`.bin` binaries) via Google Drive MCP / Drive agent download tools—requests over 10 MB fail with `File too large for download, over limit of 10 MB`.
+   - Always pull **`03_Models/*.part_XXX`** (`<= 8 MB` each) + **`03_Models/SHA256SUMS.txt`** + **`03_Models/reassemble_models.py`** for neural ONNX synthesis, OR individual **`< 1 MB` WAVs** from `public/offline-voices/` and `offline_voices/<voice>/`.
+3. **Verify & Reassemble `<= 8 MB` Model Chunks (`kokoro-v1.0.int8.onnx` + `voices-v1.0.bin`)**:
    ```bash
    python3 03_Models/reassemble_models.py --models-dir 03_Models
    ```
-   (`scripts/vo_onnx_engine.py` also invokes this automatically before inference.)
-3. **Render a Complete Broadcast-Mastered Voiceover Episode**:
+   - `scripts/vo_onnx_engine.py` also invokes this automatically before inference.
+   - To prepare Drive-safe `<= 8 MB` chunks on an internet-connected PC first, run `bun run setup:onnx-models` (or `python3 scripts/prepare_onnx_models.py`), which downloads `kokoro-v1.0.int8.onnx` (~88 MB -> ~11 chunks) + `voices-v1.0.bin` (~27 MB -> ~4 chunks), deletes unsplit `> 8 MB` originals, and runs a `--engine onnx --strict-neural` smoke test.
+4. **Render a Complete Broadcast-Mastered Voiceover Episode**:
    ```bash
    python3 scripts/vo_cli.py \
      --input 01_Inputs/sample_job.json \
@@ -39,7 +43,7 @@ Whenever an AI agent is pointed at the `AvEsLuTion_Voice_Studio` Google Drive fo
    - Add `--auto-tag natural` to apply deterministic EN/ZH 30-tag direction automatically.
    - Pass `--ref-wav 01_Inputs/my_voice.wav --ref-text "Exact spoken transcript"` for 100% offline zero-shot voice cloning on F5-TTS hosts.
    - Add `--strict-neural` to fail explicitly if neither `f5-tts` nor `03_Models/*.onnx` is installed.
-4. **Deliverables Produced in `02_Outputs/<episode>/`**:
+5. **Deliverables Produced in `02_Outputs/<episode>/`**:
    - `seg_01.wav`, `seg_02.wav`, ... — 24 kHz mono prosody-shaped per-segment WAVs
    - `master_vo.wav` — 24 kHz 16-bit mono WAV mastered with EQ/compression + true ITU-R BS.1770 `loudnorm`
    - `master_vo.mp3` — 192 kbps MP3
@@ -96,7 +100,8 @@ Optional runtime overrides:
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
 | No `bun` or `torch` in cloud VM | Standard air-gapped Linux VM baseline | Use `python3 scripts/vo_cli.py` (`onnxruntime` + `numpy` + `scipy` + `ffmpeg`) instead of Bun/Express. |
-| `--engine onnx` falls back to `bundled` | No `.onnx` checkpoint placed in `03_Models/` yet | Upload Kokoro-82M or Piper VITS `.onnx` weights (+ `.part_XXX` chunks) into `03_Models/` and run `python3 03_Models/reassemble_models.py`. |
+| `--engine onnx` falls back to `bundled` | No `.onnx` checkpoint placed in `03_Models/` yet | Run `bun run setup:onnx-models` on an internet-connected PC to create `<= 8 MB` chunks (`kokoro-v1.0.int8.onnx.part_*` + `voices-v1.0.bin.part_*` + `SHA256SUMS.txt`), upload to Drive `03_Models/`, and run `python3 03_Models/reassemble_models.py`. |
+| `File too large for download, over limit of 10 MB` | Attempted to pull `> 10 MB` archive (e.g., `AvESLuTion-Voice-Offline-Voices-All.zip` or unsplit `.onnx`) via Drive MCP | Never download `> 10 MB` files via Drive MCP; pull `03_Models/*.part_XXX` (`<= 8 MB` each) + `SHA256SUMS.txt` or individual `< 1 MB` WAVs from `public/offline-voices/`. |
 | `Python 3.10–3.12 was not found` on Windows | Microsoft Store stub or Python 3.13+ | Install Python **3.11.x** from python.org with `py` launcher, then re-run `bun run setup:offline-engine`. |
 | `getaddrinfo ENOTFOUND generativelanguage.googleapis.com` | Attempted cloud-only voice/translation offline | Switch to **Offline Studio** or run `scripts/vo_cli.py --engine auto` locally. |
 | Custom cloned voice falls back to Gemini persona | Local F5-TTS engine not installed or no reference WAV | Add `referenceTranscript` in Voice Cloner Lab and either install `offline_voices/engine/` locally OR click **Export VO Job** to render via `scripts/vo_cli.py`! |

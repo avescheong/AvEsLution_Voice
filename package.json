@@ -13,6 +13,7 @@
     "package:offline-voices": "bun run scripts/package-offline-voices.ts",
     "package:release": "bun run scripts/package-release.ts",
     "setup:offline-engine": "bun run scripts/setup-offline-engine.ts",
+    "setup:onnx-models": "python3 scripts/prepare_onnx_models.py",
     "setup:arthur-offline": "bun run scripts/install-arthur-offline.ts",
     "preview": "vite preview",
     "clean": "bun -e \"require('fs').rmSync('dist', { recursive: true, force: true }); require('fs').rmSync('server.js', { force: true });\"",

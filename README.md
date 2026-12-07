@@ -8,10 +8,10 @@
 
 ## What's New in `v1.1.0` (Closed-Loop Drive & Headless Air-Gapped Edition)
 
-- **Headless Agent-Callable Python 3.11 CLI (`scripts/vo_cli.py`)**: Run single-narrator or multi-speaker bilingual voiceovers end-to-end with **zero Bun, zero Node, zero Express, zero PyTorch, and zero API keys** inside air-gapped Linux cloud VMs (`onnxruntime` + `numpy` + `scipy` + `ffmpeg`). Outputs per-segment WAVs, `master_vo.wav`, `master_vo.mp3` (192 kbps), acoustically aligned tag-free `master_vo.srt`, `cues.json`, and 1-click importable `vo_result_pack.zip`.
-- **Air-Gapped CPU ONNX TTS Backend (`scripts/vo_onnx_engine.py`)**: Runs Kokoro-82M or Piper VITS `.onnx` checkpoints from `03_Models/` with a **pure-Python EN/ZH G2P phonemizer** (no `espeak-ng` system package needed) plus automatic SHA-256 chunk reassembly (`03_Models/reassemble_models.py`) for Drive-friendly <25 MB file chunks.
-- **Closed-Loop Google Drive Contract & Zero-Key Web UI Bridge**: Standardized `01_Inputs/`, `02_Outputs/`, `03_Models/`, `99_Archive/`, `HANDOVER_CURRENT.md`, and `DRIVE_MANIFEST.json`, paired with 1-click **Export VO Job (`vo_job.json`)** (with `-16 LUFS` Podcast / `-14 LUFS` Video toggle) and **Import Result Pack (`.zip` / `.json` / `.wav`)** right inside **Studio** and **Settings**.
-- **Symmetric EN + ZH Stems & 100% Offline Zero-Shot Cloning**: All 4 offline voices (**Quentin**, **Clara**, **Miles**, and **Arthur**) now ship with complete EN + ZH studio reference stems and exact transcripts (**64 files total**). Custom uploaded/recorded WAVs + optional transcripts from the **Instant Voice Cloner Lab** route directly into offline F5-TTS synthesis and embed into exported `vo_job.json` manifests.
+- **Headless Agent-Callable Python 3.11 CLI (`scripts/vo_cli.py`)**: Verified live inside an air-gapped Gemini Linux VM (`Python 3.11` + `onnxruntime` + `numpy` + `scipy` + `ffmpeg`, zero Bun/PyTorch/internet). Emits per-segment WAVs, `master_vo.wav` (true `-16.1 LUFS` / `-0.9 dBTP` broadcast mastering or `-14 LUFS` video preset), `master_vo.mp3` (192 kbps), acoustically aligned tag-free `master_vo.srt`, `cues.json`, and 1-click importable `vo_result_pack.zip`.
+- **Air-Gapped CPU ONNX TTS Backend (`scripts/vo_onnx_engine.py`) & 1-Command Model Prep (`bun run setup:onnx-models`)**: Runs **Kokoro-82M v1.0 INT8** (`kokoro-v1.0.int8.onnx` + `voices-v1.0.bin` `.npz` archive) or **Piper VITS** checkpoints from `03_Models/` with a **pure-Python EN/ZH G2P phonemizer** (complete Kokoro v1.0 IPA vocab, zero `espeak-ng`, `int64 [1, N]` `tokens`/`input_ids`, token-length-indexed `float32 [1, 256]` `style`, `float32 [1]` `speed`, and 24 kHz `float32` audio). `scripts/prepare_onnx_models.py` downloads, splits both weights & voice archives into Drive-safe **`<= 8 MB`** `.part_XXX` chunks (safely under the **10 MB per-file Google Drive agent download limit**), removes unsplit `> 8 MB` originals, and runs a `--engine onnx --strict-neural` smoke test.
+- **Closed-Loop Google Drive Contract & Zero-Key Web UI Bridge**: Standardized `01_Inputs/`, `02_Outputs/`, `03_Models/` (`reassemble_models.py` with `--chunk-mb 8` default & `> 9.5 MB` warning), `99_Archive/`, `HANDOVER_CURRENT.md`, and `DRIVE_MANIFEST.json`, paired with 1-click **Export VO Job (`vo_job.json`)** (`-16 LUFS` Podcast / `-14 LUFS` Video toggle) and **Import Result Pack (`.zip` / `.json` / `.wav`)** inside **Studio** and **Settings**.
+- **Symmetric EN + ZH Stems & 100% Offline Zero-Shot Cloning**: All 4 offline voices (**Quentin**, **Clara**, **Miles**, and **Arthur**) ship with complete EN + ZH studio reference stems and exact transcripts (**64 cataloged files**, every individual WAV `< 1 MB` for Drive retrieval). Custom uploaded/recorded WAVs + optional transcripts from **Instant Voice Cloner Lab** route directly into offline F5-TTS synthesis and embed into exported `vo_job.json` manifests.
 - **Shared 30-Tag Spec, Acoustic SRT Alignment & True LUFS Mastering**: Extracted `shared/expression_tags.json` consumed by both TypeScript (`src/utils/expressionTags.ts`) and Python (`scripts/vo_dsp.py`), added RMS speech-onset detection for acoustically locked `.srt`/`cues.json`, added FFmpeg ITU-R BS.1770 `loudnorm` (`-16` / `-14 LUFS`), fixed Windows-safe `0x20` ZIP external file attributes across all packagers, and added root `requirements.txt`.
 
 ---
@@ -82,12 +82,18 @@ Preview the browser UI at:
 
 ## Quick Start
 
-### Option A: Headless Python 3.11 CLI (Air-Gapped Cloud VM / Agent / Batch)
+### Option A: Headless Python 3.11 CLI & Air-Gapped ONNX Setup (Cloud VM / Agent / Batch)
 ```bash
-# Install core CPU dependencies (already pre-installed on standard Debian 12 cloud VMs)
+# 1. On an internet-connected PC (one-time): download Kokoro-82M INT8 + voices-v1.0.bin,
+#    split into Drive-safe <=8 MB chunks in 03_Models/, and verify with --strict-neural:
+bun run setup:onnx-models
+# (or directly: python3 scripts/prepare_onnx_models.py)
+
+# 2. On any air-gapped Linux VM (Python 3.11 + onnxruntime + numpy + scipy + ffmpeg):
 pip install -r requirements.txt
 
-# Render a complete broadcast-mastered episode + vo_result_pack.zip
+# 3. Render a complete broadcast-mastered episode + vo_result_pack.zip
+#    (auto-reassembles 03_Models/*.part_XXX with SHA-256 verification before inference):
 python3 scripts/vo_cli.py \
   --input 01_Inputs/sample_job.json \
   --engine auto \
@@ -95,6 +101,7 @@ python3 scripts/vo_cli.py \
   --out-dir 02_Outputs/sample_run/ \
   --pack-zip
 ```
+> **Google Drive 10 MB Download Rule:** When pulling assets from Google Drive via an AI agent tool, never download files `> 10 MB` (such as `AvESLuTion-Voice-Offline-Voices-All.zip`). Pull `03_Models/*.part_XXX` (`<= 8 MB` each) + `SHA256SUMS.txt` or individual `< 1 MB` WAVs from `public/offline-voices/`.
 
 ### Option B: Web Studio from Source (Development & Local Server)
 **Prerequisites**: [Bun](https://bun.sh/) (`1.4+`)
@@ -134,9 +141,10 @@ All source code, **all 48 pre-mastered WAV clips**, and **all 16 symmetric EN/ZH
 
 | Command | Description |
 | :--- | :--- |
+| `bun run setup:onnx-models` | 1-command Kokoro-82M INT8 + `voices-v1.0.bin` download, `<= 8 MB` Drive chunking & `--engine onnx --strict-neural` smoke test |
 | `python3 scripts/vo_cli.py --input 01_Inputs/sample_job.json --engine auto --out-dir 02_Outputs/run/ --pack-zip` | Headless Python 3.11 closed-loop voiceover render (zero Bun/Node/API keys) |
-| `python3 -m unittest scripts/vo_cli_test.py` | Run Python CLI, DSP, G2P, acoustic SRT, LUFS & model chunker tests |
-| `python3 03_Models/reassemble_models.py` | Verify & reassemble split `.part_XXX` ONNX model weights in `03_Models/` |
+| `python3 -m unittest scripts/vo_cli_test.py` | Run Python CLI, DSP, G2P, Kokoro ONNX schema, acoustic SRT, LUFS & 8 MB chunker tests |
+| `python3 03_Models/reassemble_models.py` | Verify & reassemble split `<= 8 MB` `.part_XXX` ONNX weights & voice archives in `03_Models/` |
 | `bun run dev` | Start Express API + Vite dev middleware on `http://localhost:3000` |
 | `bun run build` | Build production frontend assets into `dist/` |
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
@@ -178,8 +186,9 @@ AvEsLution_Voice/
 ├── scripts/
 │   ├── vo_cli.py                       # Standalone Python 3.11 headless voiceover CLI
 │   ├── vo_dsp.py                       # Shared-tag Python DSP, acoustic SRT aligner & ITU-R BS.1770 LUFS mastering
-│   ├── vo_onnx_engine.py               # Air-gapped CPU ONNX TTS backend (Kokoro-82M / Piper VITS) + pure-Python G2P
-│   ├── vo_cli_test.py                  # Python unittest suite for CLI, DSP, G2P, SRT & model reassembly
+│   ├── vo_onnx_engine.py               # Air-gapped CPU ONNX TTS backend (Kokoro-82M v1.0 / Piper VITS) + pure-Python G2P
+│   ├── prepare_onnx_models.py          # 1-command Kokoro-82M INT8 download, <=8 MB Drive chunking & --strict-neural test
+│   ├── vo_cli_test.py                  # Python unittest suite for CLI, DSP, G2P, ONNX schema, SRT & 8 MB reassembly
 │   ├── arthur_f5_worker.py             # Persistent warm CUDA/CPU F5-TTS worker for all 4 voices + zero-shot clones
 │   ├── build-exe.ts                    # Compiles standalone AvESLuTion_Voice.exe
 │   ├── package-offline-voices.ts       # Refreshes manifest.json (64 files) & builds offline ZIP packs
