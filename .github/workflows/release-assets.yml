@@ -97,7 +97,7 @@ jobs:
 
   build-macos-app:
     name: Build Portable macOS Apps (Apple Silicon & Intel)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -113,7 +113,7 @@ jobs:
       - name: Build & Package macOS Apple Silicon (arm64) + Intel (x64) portable ZIPs
         shell: bash
         run: |
-          PKG_VER="$(node -p "require('./package.json').version")"
+          PKG_VER="$(bun -e "console.log(require('./package.json').version)")"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG_NAME="${GITHUB_REF#refs/tags/}"
           else
@@ -121,10 +121,12 @@ jobs:
           fi
 
           bun run scripts/build-exe.ts --platform mac --target bun-darwin-arm64 --outfile AvESLuTion_Voice_arm64
+          codesign --force --sign - AvESLuTion_Voice_arm64 || true
           bun run scripts/package-release.ts --exe-bundle-only --platform mac --arch arm64 --binary AvESLuTion_Voice_arm64 --tag "${TAG_NAME}"
           python3 -m zipfile -t "releases/AvESLuTion-Voice-${TAG_NAME}-macos-arm64.zip"
 
           bun run scripts/build-exe.ts --platform mac --target bun-darwin-x64 --outfile AvESLuTion_Voice_x64
+          codesign --force --sign - AvESLuTion_Voice_x64 || true
           bun run scripts/package-release.ts --exe-bundle-only --platform mac --arch x64 --binary AvESLuTion_Voice_x64 --tag "${TAG_NAME}"
           python3 -m zipfile -t "releases/AvESLuTion-Voice-${TAG_NAME}-macos-x64.zip"
 
