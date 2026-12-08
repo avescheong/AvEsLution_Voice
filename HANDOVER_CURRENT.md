@@ -1,7 +1,7 @@
-# AvESLuTion Voice — Current Handover State (`v1.1.0`)
+# AvESLuTion Voice v1.1.1 — Current Handover State
 
 - **Brand Name (Sacred Casing):** `AvESLuTion Voice`
-- **Version:** `v1.1.0` — Closed-Loop Google Drive & Headless Air-Gapped Edition
+- **Version:** `v1.1.1` — Air-Gapped Drive 8 MB ONNX & Closed-Loop Edition
 - **Target Drive Folder:** `AvEsLuTion_Voice_Studio` (`https://drive.google.com/drive/folders/1r3AtzBN33z9GxqETisMrGs0l9-TdeGwr`)
 - **Last Updated:** 2026-12-07
 

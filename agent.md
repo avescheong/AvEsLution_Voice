@@ -1,4 +1,4 @@
-# AvESLuTion Voice — AI Agent Playbook & Closed-Loop Offline Guide (`v1.1.0`)
+# AvESLuTion Voice v1.1.1 — AI Agent Playbook & Closed-Loop Offline Guide
 
 > **Brand Identity Rule**: Always preserve exact casing **`AvESLuTion Voice`** across UI copy, exports, CLI manifests, and documentation.  
 > **Drive-First Quick Truth**: This repository is a bilingual (**English & Mandarin Chinese**) closed-loop voiceover studio that runs equally well **headlessly inside an air-gapped Linux cloud VM** (`Python 3.11` + `onnxruntime` + `numpy` + `scipy` + `ffmpeg`, zero Bun/GPU/internet), **on a local workstation** (`F5-TTS v1 Base` zero-shot neural engine + Express/Vite Web UI or `AvESLuTion_Voice.exe`), or **in static browser mode** bridged via `vo_job.json` ↔ `vo_result_pack.zip`.

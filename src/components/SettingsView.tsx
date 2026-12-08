@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ExportFormat, VoiceName } from '../types/audio';
+import { APP_VERSION } from '../utils/appVersion';
 import {
   buildAveslutionIconSvg,
   buildAveslutionLockupSvg,
@@ -723,6 +724,9 @@ export function SettingsView({
                 <span aria-hidden="true" className="h-4 w-px bg-slate-300 self-center" />
                 <span className="text-sm font-semibold text-blue-700 tracking-tight">
                   Voice
+                </span>
+                <span className="font-mono text-[11px] font-medium text-slate-400 tracking-normal">
+                  {APP_VERSION}
                 </span>
               </div>
             </div>

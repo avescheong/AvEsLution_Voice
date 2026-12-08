@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { AppTab } from '../types/audio';
+import { APP_VERSION } from '../utils/appVersion';
 import { formatDuration } from '../utils/projectLogic';
 
 interface SidebarNavProps {
@@ -95,13 +96,19 @@ export function SidebarNav({
                 className="fill-blue-400"
               />
             </svg>
-            <span className="flex items-baseline gap-2">
+            <span className="flex items-baseline gap-1.5">
               <span className="text-[16px] font-bold tracking-tight text-slate-900">
                 AvESLuTion
               </span>
               <span aria-hidden="true" className="h-3.5 w-px bg-slate-200 self-center" />
               <span className="text-xs font-semibold text-blue-700 tracking-tight">
                 Voice
+              </span>
+              <span
+                className="font-mono text-[10px] font-medium text-slate-400 tracking-normal"
+                title={`AvESLuTion Voice ${APP_VERSION}`}
+              >
+                {APP_VERSION}
               </span>
             </span>
           </button>
@@ -219,6 +226,12 @@ export function SidebarNav({
             <span aria-hidden="true" className="h-3 w-px bg-slate-200 self-center" />
             <span className="text-xs font-semibold text-blue-700 tracking-tight">
               Voice
+            </span>
+            <span
+              className="font-mono text-[10px] font-medium text-slate-400 tracking-normal"
+              title={`AvESLuTion Voice ${APP_VERSION}`}
+            >
+              {APP_VERSION}
             </span>
           </span>
         </button>

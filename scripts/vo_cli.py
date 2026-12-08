@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AvESLuTion Voice — Headless Agent-Callable Python 3.11 Voiceover CLI (v1.1.0).
+AvESLuTion Voice — Headless Agent-Callable Python 3.11 Voiceover CLI (v1.1.1).
 
 Zero Bun, zero Node, zero Express, zero browser dependencies. Runs cleanly inside
 air-gapped Linux cloud VMs (Python 3.11 + onnxruntime + numpy + scipy + ffmpeg)

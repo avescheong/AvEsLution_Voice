@@ -133,7 +133,7 @@ async function startStandalone(): Promise<void> {
 
   console.log('');
   console.log('==========================================================');
-  console.log('  AvESLuTion Voice — Text to Audio Studio');
+  console.log('  AvESLuTion Voice v1.1.1 — Text to Audio Studio');
   console.log(`  App URL : ${url}`);
   console.log(
     `  Offline : Quentin, Clara, Miles & Arthur (48 bilingual WAV clips embedded)${

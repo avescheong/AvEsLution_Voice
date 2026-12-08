@@ -78,7 +78,7 @@ def download_file_with_progress(url: str, dest: Path) -> None:
     print(f"[download] {dest.name} <- {url}")
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "AvESLuTion-Voice/1.1.0 (Kokoro ONNX Model Prep)"},
+        headers={"User-Agent": "AvESLuTion-Voice/1.1.1 (Kokoro ONNX Model Prep)"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp, open(tmp_path, "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0)

@@ -18,6 +18,7 @@ import {
   type NarratorStyleId,
   type VoiceName,
 } from '../types/audio';
+import { APP_VERSION } from '../utils/appVersion';
 import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import {
   getOfflineStyleClip,
@@ -279,9 +280,18 @@ export function LandingPage({
                 className="fill-blue-400"
               />
             </svg>
-            <span className="lp-display text-[20px] font-bold tracking-[-0.03em] whitespace-nowrap">
-              AvESLuTion{' '}
-              <span className={isScrolled ? 'text-[#1D4ED8]' : 'text-blue-400'}>Voice</span>
+            <span className="flex items-baseline gap-2 whitespace-nowrap">
+              <span className="lp-display text-[20px] font-bold tracking-[-0.03em]">
+                AvESLuTion{' '}
+                <span className={isScrolled ? 'text-[#1D4ED8]' : 'text-blue-400'}>Voice</span>
+              </span>
+              <span
+                className={`font-mono text-[11px] font-medium tracking-normal ${
+                  isScrolled ? 'text-slate-500' : 'text-slate-400'
+                }`}
+              >
+                {APP_VERSION}
+              </span>
             </span>
           </a>
 
@@ -923,6 +933,7 @@ export function LandingPage({
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold text-white">AvESLuTion Voice</span>
+            <span className="font-mono text-xs text-slate-400">{APP_VERSION}</span>
             <span aria-hidden="true">·</span>
             <span>MIT License</span>
             <span aria-hidden="true">·</span>
