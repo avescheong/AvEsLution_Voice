@@ -21,11 +21,13 @@ Automatically invokes `03_Models/reassemble_models.py` if Drive `<= 8 MB`
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -99,31 +101,208 @@ KOKORO_VOICE_MAP: Dict[Tuple[str, str], str] = {
     ("Zephyr", "zh"): "zf_xiaoni",
 }
 
-# --- Pure-Python Zero-Dependency EN/ZH Grapheme-to-Phoneme (No espeak-ng needed!) ---
+# --- Pure-Python Dictionary + Morphological EN/ZH Grapheme-to-Phoneme (No espeak-ng needed!) ---
 
+# ARPAbet (CMUdict) -> Kokoro-82M v1.0 IPA mapping (preserves ˈ primary & ˌ secondary stress)
+ARPABET_VOWELS: Dict[str, Tuple[str, str]] = {
+    # phone: (stressed_ipa, unstressed_ipa)
+    "AA": ("ɑ", "ɑ"),
+    "AE": ("æ", "æ"),
+    "AH": ("ʌ", "ə"),
+    "AO": ("ɔ", "ɔ"),
+    "AW": ("aʊ", "aʊ"),
+    "AY": ("aɪ", "aɪ"),
+    "EH": ("ɛ", "ɛ"),
+    "ER": ("ɜɹ", "ɚ"),
+    "EY": ("eɪ", "eɪ"),
+    "IH": ("ɪ", "ɪ"),
+    "IY": ("i", "i"),
+    "OW": ("oʊ", "oʊ"),
+    "OY": ("ɔɪ", "ɔɪ"),
+    "UH": ("ʊ", "ʊ"),
+    "UW": ("u", "u"),
+}
+
+ARPABET_CONSONANTS: Dict[str, str] = {
+    "B": "b", "CH": "ʧ", "D": "d", "DH": "ð", "F": "f", "G": "ɡ",
+    "HH": "h", "JH": "ʤ", "K": "k", "L": "l", "M": "m", "N": "n",
+    "NG": "ŋ", "P": "p", "R": "ɹ", "S": "s", "SH": "ʃ", "T": "t",
+    "TH": "θ", "V": "v", "W": "w", "Y": "j", "Z": "z", "ZH": "ʒ",
+}
+
+
+def arpabet_to_kokoro_ipa(arpabet: str) -> str:
+    """Converts a CMUdict ARPAbet pronunciation string into stressed Kokoro-82M IPA."""
+    tokens = arpabet.strip().split()
+    out: List[str] = []
+    for tok in tokens:
+        stress = ""
+        base = tok
+        if tok and tok[-1] in ("0", "1", "2"):
+            stress = tok[-1]
+            base = tok[:-1]
+        if base in ARPABET_VOWELS:
+            stressed_ipa, unstressed_ipa = ARPABET_VOWELS[base]
+            if stress == "1":
+                out.append("ˈ" + stressed_ipa)
+            elif stress == "2":
+                out.append("ˌ" + stressed_ipa)
+            else:
+                out.append(unstressed_ipa)
+        elif base in ARPABET_CONSONANTS:
+            out.append(ARPABET_CONSONANTS[base])
+    return "".join(out)
+
+
+PINYIN_INITIALS: List[Tuple[str, str]] = [
+    ("zh", "ʈʂ"), ("ch", "ʈʂʰ"), ("sh", "ʂ"),
+    ("b", "p"), ("p", "pʰ"), ("m", "m"), ("f", "f"),
+    ("d", "t"), ("t", "tʰ"), ("n", "n"), ("l", "l"),
+    ("g", "k"), ("k", "kʰ"), ("h", "x"),
+    ("j", "ʨ"), ("q", "ʨʰ"), ("x", "ɕ"),
+    ("r", "ɻ"), ("z", "ʦ"), ("c", "ʦʰ"), ("s", "s"),
+    ("y", "j"), ("w", "w"),
+]
+
+PINYIN_FINALS: Dict[str, str] = {
+    "iang": "iaŋ", "iong": "iʊŋ", "uang": "uaŋ", "ueng": "uəŋ",
+    "ang": "aŋ", "eng": "əŋ", "ing": "iŋ", "ong": "ʊŋ",
+    "iao": "iao", "iou": "iou", "uai": "uai", "uei": "uei",
+    "ian": "iɛn", "uan": "uan", "van": "yɛn", "üan": "yɛn",
+    "ai": "ai", "ei": "ei", "ao": "ao", "ou": "ou",
+    "an": "an", "en": "ən", "in": "in", "un": "uən", "vn": "yn", "ün": "yn",
+    "ia": "ia", "ie": "iɛ", "iu": "iou", "ua": "ua", "uo": "uo", "ui": "uei",
+    "ve": "yɛ", "üe": "yɛ", "er": "ɚ",
+    "a": "a", "o": "o", "e": "ɤ", "i": "i", "u": "u", "v": "y", "ü": "y",
+}
+
+_TONE_VOWEL_MAP: Dict[str, Tuple[str, str]] = {
+    "ā": ("a", "1"), "á": ("a", "2"), "ǎ": ("a", "3"), "à": ("a", "4"),
+    "ē": ("e", "1"), "é": ("e", "2"), "ě": ("e", "3"), "è": ("e", "4"),
+    "ī": ("i", "1"), "í": ("i", "2"), "ǐ": ("i", "3"), "ì": ("i", "4"),
+    "ō": ("o", "1"), "ó": ("o", "2"), "ǒ": ("o", "3"), "ò": ("o", "4"),
+    "ū": ("u", "1"), "ú": ("u", "2"), "ǔ": ("u", "3"), "ù": ("u", "4"),
+    "ǖ": ("ü", "1"), "ǘ": ("ü", "2"), "ǚ": ("ü", "3"), "ǜ": ("ü", "4"),
+}
+
+
+def pinyin_to_kokoro_ipa(pinyin: str) -> str:
+    """Converts accented or numbered Mandarin Pinyin into Kokoro-compatible IPA."""
+    raw = unicodedata.normalize("NFC", pinyin.strip().lower())
+    if not raw:
+        return ""
+    stripped_chars: List[str] = []
+    for ch in raw:
+        if ch in _TONE_VOWEL_MAP:
+            base_v, _ = _TONE_VOWEL_MAP[ch]
+            stripped_chars.append(base_v)
+        elif ch.isdigit():
+            continue
+        elif ch.isalpha() or ch == "ü":
+            stripped_chars.append(ch)
+    syl = "".join(stripped_chars)
+    if not syl:
+        return ""
+
+    initial_raw = ""
+    initial_ipa = ""
+    rest = syl
+    for pat, ipa in PINYIN_INITIALS:
+        if syl.startswith(pat):
+            initial_raw = pat
+            initial_ipa = ipa
+            rest = syl[len(pat):]
+            break
+
+    # Special Mandarin apical vowel (zhi/chi/shi/ri/zi/ci/si)
+    if rest == "i" and initial_raw in ("zh", "ch", "sh", "r", "z", "c", "s"):
+        return initial_ipa + "ɻ"
+    # Palatal j/q/x/y + u represents ü (/y/)
+    if initial_raw in ("j", "q", "x", "y") and rest.startswith("u"):
+        rest = "ü" + rest[1:]
+    if initial_raw == "y" and rest in ("i", "in", "ing"):
+        initial_ipa = ""
+    if initial_raw == "w" and rest == "u":
+        initial_ipa = ""
+
+    final_ipa = PINYIN_FINALS.get(rest, rest.replace("ü", "y"))
+    return initial_ipa + final_ipa
+
+
+_G2P_DICT_CACHE: Dict[str, Tuple[Dict[str, str], Dict[str, str]]] = {}
+
+
+def load_g2p_dictionaries(models_dir: Optional[Path] = None) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """
+    Loads optional gzipped pure-Python G2P dictionaries from `03_Models/`:
+      - `cmudict_ipa.json.gz` (~125k English words -> stressed Kokoro IPA)
+      - `zh_pinyin_ipa.json.gz` (CJK codepoints -> Mandarin Kokoro IPA)
+    Cached per directory so repeated synthesis chunks incur zero disk overhead.
+    """
+    target_dir = (models_dir or DEFAULT_MODELS_DIR).resolve()
+    cache_key = str(target_dir)
+    if cache_key in _G2P_DICT_CACHE:
+        return _G2P_DICT_CACHE[cache_key]
+
+    en_dict: Dict[str, str] = {}
+    zh_dict: Dict[str, str] = {}
+
+    for name, bucket in (
+        ("cmudict_ipa.json.gz", en_dict),
+        ("cmudict_ipa.json", en_dict),
+        ("zh_pinyin_ipa.json.gz", zh_dict),
+        ("zh_pinyin_ipa.json", zh_dict),
+    ):
+        if bucket:
+            continue
+        cand = target_dir / name
+        if not cand.is_file():
+            continue
+        try:
+            if name.endswith(".gz"):
+                with gzip.open(cand, "rt", encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+            else:
+                with open(cand, "r", encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+            if isinstance(loaded, dict):
+                bucket.update({str(k): str(v) for k, v in loaded.items()})
+        except Exception:
+            continue
+
+    _G2P_DICT_CACHE[cache_key] = (en_dict, zh_dict)
+    return en_dict, zh_dict
+
+
+# Built-in stressed English core lexicon (covers brand terms + high-frequency words even without 03_Models dicts)
 EN_COMMON_LEXICON: Dict[str, str] = {
-    "the": "ðə", "a": "ə", "an": "æn", "and": "ænd", "to": "tuː", "of": "ʌv",
-    "in": "ɪn", "is": "ɪz", "it": "ɪt", "you": "juː", "that": "ðæt", "for": "fɔːɹ",
-    "on": "ɑn", "with": "wɪð", "as": "æz", "this": "ðɪs", "are": "ɑːɹ", "we": "wiː",
-    "be": "biː", "at": "æt", "by": "baɪ", "from": "fɹʌm", "or": "ɔːɹ", "one": "wʌn",
-    "have": "hæv", "not": "nɑt", "but": "bʌt", "what": "wʌt", "all": "ɔːl",
-    "your": "jʊɹ", "can": "kæn", "into": "ɪntuː", "welcome": "wɛlkəm",
-    "voice": "vɔɪs", "audio": "ɔːdioʊ", "studio": "stuːdioʊ", "offline": "ɔːflaɪn",
-    "speech": "spiːʧ", "story": "stɔːɹi", "world": "wɜːɹld", "future": "fjuːʧəɹ",
-    "aveslution": "eɪvɪsluːʃən", "quentin": "kwɛntɪn", "clara": "klɑːɹə",
-    "miles": "maɪlz", "arthur": "ɑːɹθəɹ", "python": "paɪθɑn", "hello": "həloʊ",
-    "good": "ɡʊd", "evening": "iːvnɪŋ", "morning": "mɔːɹnɪŋ", "today": "tədeɪ",
-    "chinese": "ʧaɪniːz", "english": "ɪŋɡlɪʃ", "broadcast": "bɹɔːdkæst",
-    "neural": "njʊɹəl", "engine": "ɛnʤɪn", "google": "ɡuːɡəl", "drive": "dɹaɪv",
+    "the": "ðə", "a": "ə", "an": "æn", "and": "ænd", "to": "tu", "of": "ʌv",
+    "in": "ɪn", "is": "ɪz", "it": "ɪt", "you": "ju", "that": "ðæt", "for": "fɔɹ",
+    "on": "ɑn", "with": "wɪð", "as": "æz", "this": "ðɪs", "are": "ɑɹ", "we": "wi",
+    "be": "bi", "at": "æt", "by": "baɪ", "from": "fɹʌm", "or": "ɔɹ", "one": "wˈʌn",
+    "have": "hˈæv", "not": "nˈɑt", "but": "bʌt", "what": "wˈʌt", "all": "ˈɔl",
+    "your": "jʊɹ", "can": "kæn", "into": "ˌɪntˈu", "welcome": "wˈɛlkəm",
+    "imagine": "ɪmˈæʤən", "completely": "kəmplˈitli", "folder": "fˈoʊldɚ",
+    "voice": "vˈɔɪs", "voices": "vˈɔɪsəz", "audio": "ˈɔdioʊ", "studio": "stˈudioʊ",
+    "offline": "ˈɔflˌaɪn", "speech": "spˈiʧ", "story": "stˈɔɹi", "world": "wˈɜɹld",
+    "future": "fjˈuʧɚ", "aveslution": "ˌeɪvɪslˈuʃən", "quentin": "kwˈɛntən",
+    "clara": "klˈɑɹə", "miles": "mˈaɪlz", "arthur": "ˈɑɹθɚ", "python": "pˈaɪθɑn",
+    "hello": "həlˈoʊ", "good": "ɡˈʊd", "evening": "ˈivnɪŋ", "morning": "mˈɔɹnɪŋ",
+    "today": "tədˈeɪ", "chinese": "ʧaɪnˈiz", "english": "ˈɪŋɡlɪʃ",
+    "broadcast": "bɹˈɔdkæst", "neural": "njˈʊɹəl", "engine": "ˈɛnʤən",
+    "google": "ɡˈuɡəl", "drive": "dɹˈaɪv", "episode": "ˈɛpəsˌoʊd",
+    "podcast": "pˈɑdkˌæst", "narrator": "nˈæɹeɪtɚ", "documentary": "dˌɑkjəmˈɛntɚi",
+    "pipeline": "pˈaɪplˌaɪn", "mastering": "mˈæstɚɪŋ", "subtitle": "sˈʌbtˌaɪtəl",
+    "subtitles": "sˈʌbtˌaɪtəlz", "speaker": "spˈikɚ", "quality": "kwˈɑləti",
 }
 
 EN_DIGRAPH_RULES: List[Tuple[str, str]] = [
     ("tion", "ʃən"), ("sion", "ʒən"), ("igh", "aɪ"), ("tch", "ʧ"),
     ("ough", "oʊ"), ("th", "θ"), ("sh", "ʃ"), ("ch", "ʧ"), ("ph", "f"),
-    ("ng", "ŋ"), ("qu", "kw"), ("ck", "k"), ("ee", "iː"), ("oo", "uː"),
-    ("ea", "iː"), ("ai", "eɪ"), ("ay", "eɪ"), ("oa", "oʊ"), ("oi", "ɔɪ"),
-    ("oy", "ɔɪ"), ("ou", "aʊ"), ("ow", "oʊ"), ("ar", "ɑːɹ"), ("er", "əɹ"),
-    ("ir", "ɜːɹ"), ("or", "ɔːɹ"), ("ur", "ɜːɹ"),
+    ("ng", "ŋ"), ("qu", "kw"), ("ck", "k"), ("ee", "i"), ("oo", "u"),
+    ("ea", "i"), ("ai", "eɪ"), ("ay", "eɪ"), ("oa", "oʊ"), ("oi", "ɔɪ"),
+    ("oy", "ɔɪ"), ("ou", "aʊ"), ("ow", "oʊ"), ("ar", "ɑɹ"), ("er", "ɚ"),
+    ("ir", "ɜɹ"), ("or", "ɔɹ"), ("ur", "ɜɹ"),
 ]
 
 EN_CHAR_MAP: Dict[str, str] = {
@@ -133,7 +312,7 @@ EN_CHAR_MAP: Dict[str, str] = {
     "v": "v", "w": "w", "x": "ks", "y": "j", "z": "z",
 }
 
-# Compact Mandarin CJK -> Kokoro-compatible IPA approximation for pure-Python offline G2P
+# Compact Mandarin CJK -> Kokoro-compatible IPA fallback when zh_pinyin_ipa.json.gz is absent
 ZH_COMMON_PHONEMES: Dict[str, str] = {
     "你": "ni", "好": "xao", "欢": "xuan", "迎": "iŋ", "来": "lai", "到": "tao",
     "语": "y", "音": "in", "工": "kʊŋ", "作": "ʦuo", "室": "ʂɻ", "离": "li",
@@ -147,25 +326,56 @@ ZH_COMMON_PHONEMES: Dict[str, str] = {
 }
 
 
-def phonemize_word_en(word: str) -> str:
+def _lookup_en_dictionary(word: str, en_dict: Mapping[str, str]) -> Optional[str]:
     low = word.lower()
-    if low in EN_COMMON_LEXICON:
-        return EN_COMMON_LEXICON[low]
+    if low in en_dict:
+        return en_dict[low]
+    stripped = low.replace("'", "")
+    if stripped in en_dict:
+        return en_dict[stripped]
+    # Simple English morphological inflection lookup against CMUdict before regex fallback
+    if low.endswith("'s") and low[:-2] in en_dict:
+        return en_dict[low[:-2]] + "z"
+    if len(low) > 4 and low.endswith("ing"):
+        for stem in (low[:-3], low[:-3] + "e"):
+            if stem in en_dict:
+                return en_dict[stem] + "ɪŋ"
+    if len(low) > 4 and low.endswith("ed"):
+        for stem in (low[:-2], low[:-1]):
+            if stem in en_dict:
+                return en_dict[stem] + "d"
+    if len(low) > 4 and low.endswith("ly") and low[:-2] in en_dict:
+        return en_dict[low[:-2]] + "li"
+    if len(low) > 3 and low.endswith("s") and not low.endswith("ss") and low[:-1] in en_dict:
+        return en_dict[low[:-1]] + "z"
+    return None
 
+
+def phonemize_word_en(word: str, en_dict: Optional[Mapping[str, str]] = None) -> str:
+    low = word.lower()
+    if en_dict:
+        hit = _lookup_en_dictionary(low, en_dict)
+        if hit:
+            return hit
+    hit_core = _lookup_en_dictionary(low, EN_COMMON_LEXICON)
+    if hit_core:
+        return hit_core
+
+    clean = low.replace("'", "")
     out: List[str] = []
     i = 0
-    n = len(low)
+    n = len(clean)
     while i < n:
         matched = False
         for pat, ipa in EN_DIGRAPH_RULES:
-            if low.startswith(pat, i):
+            if clean.startswith(pat, i):
                 out.append(ipa)
                 i += len(pat)
                 matched = True
                 break
         if matched:
             continue
-        ch = low[i]
+        ch = clean[i]
         # Silent trailing 'e' on multi-letter words
         if ch == "e" and i == n - 1 and n > 2:
             i += 1
@@ -175,8 +385,13 @@ def phonemize_word_en(word: str) -> str:
     return "".join(out)
 
 
-def text_to_ipa(text: str, language: str = "en") -> str:
-    """Pure-Python bilingual EN/ZH G2P converter with zero system dependencies."""
+def text_to_ipa(
+    text: str,
+    language: str = "en",
+    models_dir: Optional[Path] = None,
+) -> str:
+    """Pure-Python bilingual EN/ZH G2P converter using 03_Models gzipped dictionaries + fallback."""
+    en_dict, zh_dict = load_g2p_dictionaries(models_dir)
     tokens = re.findall(r"[A-Za-z']+|\d+|[\u4e00-\u9fff]|[.,!?;:，。！？；：—…]", text)
     out: List[str] = []
     punct_map = {"，": ",", "。": ".", "！": "!", "？": "?", "；": ";", "：": ":"}
@@ -187,9 +402,9 @@ def text_to_ipa(text: str, language: str = "en") -> str:
         elif tok in ".,!?;:—…":
             out.append(tok)
         elif re.match(r"^[\u4e00-\u9fff]$", tok):
-            out.append(ZH_COMMON_PHONEMES.get(tok, "a"))
+            out.append(zh_dict.get(tok) or ZH_COMMON_PHONEMES.get(tok, "a"))
         elif re.match(r"^[A-Za-z']+$", tok):
-            out.append(phonemize_word_en(tok.replace("'", "")))
+            out.append(phonemize_word_en(tok, en_dict=en_dict))
         else:
             out.append(tok)
     return " ".join(out).strip()
@@ -425,10 +640,18 @@ def discover_onnx_models(models_dir: Path = DEFAULT_MODELS_DIR) -> Dict[str, Any
             ),
         }
 
-    # Prefer Kokoro-82M (int8 preferred on CPU over fp32 if both exist)
+    # Prefer Kokoro-82M (fp16 eliminates INT8 grain; falls back to int8 then fp32)
     kokoro_candidates = [p for p in onnx_files if "kokoro" in p.name.lower()]
     if kokoro_candidates:
-        kokoro_candidates.sort(key=lambda p: (0 if "int8" in p.name.lower() else 1, p.name))
+        def _kokoro_priority(path: Path) -> Tuple[int, str]:
+            low = path.name.lower()
+            if "fp16" in low:
+                return (0, path.name)
+            if "int8" in low:
+                return (1, path.name)
+            return (2, path.name)
+
+        kokoro_candidates.sort(key=_kokoro_priority)
         candidate = kokoro_candidates[0]
         voices_bin = next(models_dir.glob("voices*.bin"), None)
         voices_npz = next(models_dir.glob("voices*.npz"), None)
@@ -440,6 +663,10 @@ def discover_onnx_models(models_dir: Path = DEFAULT_MODELS_DIR) -> Dict[str, Any
             "modelPath": str(candidate),
             "voicesPath": str(voices_file) if voices_file else None,
             "vocabPath": str(vocab_json) if vocab_json else None,
+            "g2pDictionaries": {
+                "cmudict": (models_dir / "cmudict_ipa.json.gz").is_file() or (models_dir / "cmudict_ipa.json").is_file(),
+                "zhPinyin": (models_dir / "zh_pinyin_ipa.json.gz").is_file() or (models_dir / "zh_pinyin_ipa.json").is_file(),
+            },
             "reason": None if (ort is not None and np is not None) else "onnxruntime/numpy not installed",
         }
 
@@ -513,7 +740,7 @@ class OnnxTtsBackend:
         self._ensure_loaded()
         assert np is not None
 
-        ipa = text_to_ipa(text, language)
+        ipa = text_to_ipa(text, language, models_dir=self.models_dir)
         if self.info["modelType"] == "kokoro":
             input_names = [inp.name for inp in self._session.get_inputs()]
             token_chunks = chunk_phoneme_id_sequences(ipa, self._vocab, max_phonemes=KOKORO_MAX_PHONEME_TOKENS)

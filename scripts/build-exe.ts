@@ -6,14 +6,37 @@ const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const GENERATED_DIR = path.join(ROOT_DIR, 'src', 'generated');
 const EMBEDDED_FILE = path.join(GENERATED_DIR, 'embeddedDist.ts');
-const outfileArgIdx = process.argv.indexOf('--outfile');
-const customOutfile =
-  outfileArgIdx !== -1 && process.argv[outfileArgIdx + 1]
-    ? process.argv[outfileArgIdx + 1]
-    : 'AvESLuTion_Voice.exe';
+function getFlagValue(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && process.argv[idx + 1]) {
+    return process.argv[idx + 1].trim();
+  }
+  return undefined;
+}
+
+function readPackageVersion(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')) as {
+      version?: string;
+    };
+    return pkg.version?.trim() || '1.1.2';
+  } catch {
+    return '1.1.2';
+  }
+}
+
+const rawPlatform = (getFlagValue('--platform') ?? (process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux')).toLowerCase();
+const customTarget = getFlagValue('--target');
+const isWindowsTarget =
+  rawPlatform === 'win' ||
+  rawPlatform === 'windows' ||
+  (customTarget?.includes('windows') ?? false);
+const defaultBinaryName = isWindowsTarget ? 'AvESLuTion_Voice.exe' : 'AvESLuTion_Voice';
+const customOutfile = getFlagValue('--outfile') ?? defaultBinaryName;
 const OUT_EXE = path.isAbsolute(customOutfile)
   ? customOutfile
   : path.join(ROOT_DIR, customOutfile);
+const pkgVersion = readPackageVersion();
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -92,14 +115,15 @@ const generatedSource = [
 fs.writeFileSync(EMBEDDED_FILE, generatedSource, 'utf8');
 console.log(`Embedded ${Object.keys(entries).length} dist assets.`);
 
-console.log('3/3 Compiling standalone Windows executable (AvESLuTion_Voice.exe)...');
+const targetLabel = customTarget || (isWindowsTarget ? 'Windows x64' : rawPlatform === 'mac' ? 'macOS' : 'native');
+console.log(`3/3 Compiling standalone executable (${path.basename(OUT_EXE)} · ${targetLabel})...`);
 if (fs.existsSync(OUT_EXE)) {
   try {
     fs.unlinkSync(OUT_EXE);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Cannot overwrite ${OUT_EXE} (${msg}). Close any running AvESLuTion_Voice.exe window and try again.`
+      `Cannot overwrite ${OUT_EXE} (${msg}). Close any running AvESLuTion Voice window and try again.`
     );
   }
 }
@@ -109,15 +133,19 @@ const compileCmd = [
   'build',
   '--compile',
   '--minify',
-  '--target=bun',
-  '--windows-title=AvESLuTion Voice',
-  '--windows-publisher=AvESLuTion',
-  '--windows-version=1.0.0.0',
-  '--windows-description=AvESLuTion Voice — Text to Audio Studio',
-  'src/server/standalone.ts',
-  '--outfile',
-  OUT_EXE,
+  `--target=${customTarget || 'bun'}`,
 ];
+
+if (isWindowsTarget) {
+  compileCmd.push(
+    '--windows-title=AvESLuTion Voice',
+    '--windows-publisher=AvESLuTion',
+    `--windows-version=${pkgVersion}.0`,
+    `--windows-description=AvESLuTion Voice v${pkgVersion} — Text to Audio Studio`
+  );
+}
+
+compileCmd.push('src/server/standalone.ts', '--outfile', OUT_EXE);
 
 try {
   runOrThrow(compileCmd, 'bun build --compile');
@@ -140,7 +168,11 @@ try {
 }
 
 if (!fs.existsSync(OUT_EXE)) {
-  throw new Error('Expected AvESLuTion_Voice.exe was not generated.');
+  throw new Error(`Expected ${path.basename(OUT_EXE)} was not generated.`);
+}
+
+if (!isWindowsTarget) {
+  fs.chmodSync(OUT_EXE, 0o755);
 }
 
 const stat = fs.statSync(OUT_EXE);

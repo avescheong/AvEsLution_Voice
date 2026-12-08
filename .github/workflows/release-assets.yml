@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag name (e.g. v1.0.0 or latest)'
+        description: 'Release tag name (e.g. v1.1.2 or latest)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.1.2'
 
 permissions:
   contents: write
@@ -36,10 +36,11 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Type-check & unit tests
+      - name: Type-check & unit tests (TypeScript + Python CLI)
         run: |
           bun run lint
           bun test
+          python3 -m unittest -v scripts/vo_cli_test.py
 
       - name: Package Offline Voices ZIP bundles
         run: bun run package:offline-voices
@@ -61,7 +62,7 @@ jobs:
             public/offline-voices/manifest.json
 
   build-windows-exe:
-    name: Build Standalone Windows Executable
+    name: Build Portable Windows App (x64)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -75,14 +76,15 @@ jobs:
       - name: Install dependencies
         run: bun install
 
-      - name: Build AvESLuTion_Voice.exe (with all 48 offline voices embedded)
+      - name: Build AvESLuTion_Voice.exe (with 48 offline voices & built-in --install-engine)
         run: bun run build:exe
 
-      - name: Package portable Windows release bundle (.zip)
+      - name: Package portable Windows release bundle (.zip with Install-Offline-Engine.bat)
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF.Substring(10) } else { "v1.0.0" }
-          bun run scripts/package-release.ts --exe-bundle-only --tag $tag
+          $pkgVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF.Substring(10) } else { "v$pkgVer" }
+          bun run scripts/package-release.ts --exe-bundle-only --platform win --arch x64 --tag $tag
           python -m zipfile -t "releases/AvESLuTion-Voice-$tag-win-x64.zip"
 
       - name: Upload Windows executable artifact
@@ -93,9 +95,49 @@ jobs:
             AvESLuTion_Voice.exe
             releases/AvESLuTion-Voice-*-win-x64.zip
 
+  build-macos-app:
+    name: Build Portable macOS Apps (Apple Silicon & Intel)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build & Package macOS Apple Silicon (arm64) + Intel (x64) portable ZIPs
+        shell: bash
+        run: |
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+          else
+            TAG_NAME="v${PKG_VER}"
+          fi
+
+          bun run scripts/build-exe.ts --platform mac --target bun-darwin-arm64 --outfile AvESLuTion_Voice_arm64
+          bun run scripts/package-release.ts --exe-bundle-only --platform mac --arch arm64 --binary AvESLuTion_Voice_arm64 --tag "${TAG_NAME}"
+          python3 -m zipfile -t "releases/AvESLuTion-Voice-${TAG_NAME}-macos-arm64.zip"
+
+          bun run scripts/build-exe.ts --platform mac --target bun-darwin-x64 --outfile AvESLuTion_Voice_x64
+          bun run scripts/package-release.ts --exe-bundle-only --platform mac --arch x64 --binary AvESLuTion_Voice_x64 --tag "${TAG_NAME}"
+          python3 -m zipfile -t "releases/AvESLuTion-Voice-${TAG_NAME}-macos-x64.zip"
+
+      - name: Upload macOS portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-bundles
+          path: |
+            releases/AvESLuTion-Voice-*-macos-*.zip
+
   publish-release:
     name: Create GitHub Release
-    needs: [package-offline-voices, build-windows-exe]
+    needs: [package-offline-voices, build-windows-exe, build-macos-app]
     runs-on: ubuntu-latest
     steps:
       - name: Download Offline Voice Packs
@@ -104,10 +146,16 @@ jobs:
           name: offline-voice-packs
           path: release-assets
 
-      - name: Download Windows Executable
+      - name: Download Windows Portable Bundle
         uses: actions/download-artifact@v4
         with:
           name: windows-executable
+          path: release-assets
+
+      - name: Download macOS Portable Bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-bundles
           path: release-assets
 
       - name: Resolve release tag & title
@@ -132,7 +180,7 @@ jobs:
         run: |
           cd release-assets
           find . -mindepth 2 -type f -exec mv -f {} . \;
-          sha256sum AvESLuTion-Voice-*-win-x64.zip AvESLuTion_Voice.exe AvESLuTion-Voice-Offline-*.zip manifest.json > SHA256SUMS.txt
+          sha256sum AvESLuTion-Voice-*-win-x64.zip AvESLuTion-Voice-*-macos-*.zip AvESLuTion_Voice.exe AvESLuTion-Voice-Offline-*.zip manifest.json > SHA256SUMS.txt
 
       - name: Publish GitHub Release with Downloadable Assets
         uses: softprops/action-gh-release@v2
@@ -144,16 +192,17 @@ jobs:
           body: |
             ## Downloadable Assets — AvESLuTion Voice (${{ steps.tag.outputs.name }}) · MIT License
 
-            ### Portable Windows Package & Standalone App
-            - **`AvESLuTion-Voice-*-win-x64.zip`** — Complete portable Windows release bundle (`AvESLuTion_Voice.exe`, MIT `LICENSE`, `README.md`, `agent.md`, `.env.example`, and clean Quentin/Arthur reference stems).
-            - **`AvESLuTion_Voice.exe`** — Single-file portable Windows executable with all **48 bilingual offline voice clips** (**Quentin**, **Clara**, **Miles**, and **Arthur**) embedded inside.
+            ### Portable Windows & macOS Releases (With 1-Click PyTorch & Local F5-TTS Auto-Installer)
+            - **`AvESLuTion-Voice-*-win-x64.zip`** — Complete portable Windows release (`AvESLuTion_Voice.exe`, **`Install-Offline-Engine.bat`**, `Start-AvESLuTion-Voice.bat`, F5-TTS worker, headless Python CLI, and clean EN/ZH stems).
+            - **`AvESLuTion-Voice-*-macos-arm64.zip`** — Complete portable macOS Apple Silicon (M1/M2/M3/M4) release (`AvESLuTion_Voice`, **`Install-Offline-Engine.command`** with Apple MPS GPU support, `Start-AvESLuTion-Voice.command`, F5-TTS worker, headless CLI, and stems).
+            - **`AvESLuTion-Voice-*-macos-x64.zip`** — Complete portable macOS Intel release (`AvESLuTion_Voice`, **`Install-Offline-Engine.command`**, `Start-AvESLuTion-Voice.command`, F5-TTS worker, headless CLI, and stems).
+            - **`AvESLuTion_Voice.exe`** — Single-file portable Windows executable with all **48 bilingual offline voice clips** embedded inside and built-in `--install-engine` command.
+
+            > **Unlimited Offline Neural Voiceover (Zero Bun/Node Required):** Unzip the Windows or macOS portable bundle and double-click **`Install-Offline-Engine.bat`** (Windows) or **`Install-Offline-Engine.command`** (macOS). It automatically detects/installs Python 3.11, creates an isolated `offline_voices/engine/venv/`, installs PyTorch (NVIDIA CUDA 12.4 / Apple Silicon MPS / CPU) + F5-TTS, and caches `F5TTS_v1_Base` weights locally!
 
             ### Offline Voice Packs (24 kHz 16-bit Broadcast-Mastered WAV · `-16 LUFS`)
             - **`AvESLuTion-Voice-Offline-Voices-All.zip`** — Complete pack (all 48 EN/ZH style clips for Quentin, Clara, Miles & Arthur + clean reference stems + `manifest.json`).
-            - **`AvESLuTion-Voice-Offline-Quentin.zip`** — Quentin (Offline Neural Narrator & Educator · Warm Baritone) EN/ZH style clips + clean reference stems.
-            - **`AvESLuTion-Voice-Offline-Clara.zip`** — Clara (Remastered Offline Female · Warm Midrange) EN/ZH style clips.
-            - **`AvESLuTion-Voice-Offline-Miles.zip`** — Miles (Offline Male · Bright Resonance) EN/ZH style clips.
-            - **`AvESLuTion-Voice-Offline-Arthur.zip`** — Arthur (Old Man · Aged Baritone) EN/ZH style clips + clean reference stem.
+            - **`AvESLuTion-Voice-Offline-Quentin.zip`**, **`Clara`**, **`Miles`**, **`Arthur`** — Individual voice packs.
             - **`manifest.json`** & **`SHA256SUMS.txt`** — Machine-readable catalog and SHA-256 verification checksums.
           files: |
             release-assets/*.zip

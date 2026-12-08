@@ -109,3 +109,54 @@ test('parseImportedDriveArtifact imports vo_job.json back into Studio', async ()
     assert.equal(imported.job.voiceName, 'OfflineFemale');
   }
 });
+
+test('parseImportedDriveArtifact seamlessly decodes MP3-only vo_result_pack.zip (<10 MB Drive mode)', async () => {
+  const samples = new Float32Array(24000);
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = 0.2 * Math.sin((2 * Math.PI * 440 * i) / 24000);
+  }
+  const expectedWav = encodeWav(samples, 24000);
+  const fakeMp3Payload = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+  const cuesJson = new TextEncoder().encode(
+    JSON.stringify({
+      brand: 'AvESLuTion Voice',
+      version: '1.1.2',
+      title: 'Long 180s Episode MP3 Pack',
+      engineUsed: 'ingest',
+      voiceName: 'OfflineQuentin',
+      language: 'en',
+      styleId: 'documentary',
+      cues: [
+        {
+          speaker: 'Quentin',
+          voiceName: 'OfflineQuentin',
+          text: 'Tier 1 Studio Ingest rendered under 10 MB.',
+          startSec: 0.04,
+          endSec: 0.96,
+        },
+      ],
+    })
+  );
+
+  const zipBytes = buildZipArchive([
+    { path: 'master_vo.mp3', data: fakeMp3Payload },
+    { path: 'cues.json', data: cuesJson },
+  ]);
+
+  let decoderCalledWithBytes = 0;
+  const imported = await parseImportedDriveArtifact(zipBytes, 'vo_result_pack.zip', 'mp3', {
+    decodeAudioToWav: async (mp3Bytes) => {
+      decoderCalledWithBytes = mp3Bytes.byteLength;
+      return expectedWav;
+    },
+  });
+
+  assert.equal(decoderCalledWithBytes, fakeMp3Payload.byteLength);
+  assert.equal(imported.kind, 'project');
+  if (imported.kind === 'project') {
+    assert.equal(imported.project.title, 'Long 180s Episode MP3 Pack');
+    assert.equal(imported.engineUsed, 'ingest');
+    assert.equal(imported.cueCount, 1);
+    assert.ok(imported.project.durationSec > 0.9);
+  }
+});

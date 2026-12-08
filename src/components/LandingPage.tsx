@@ -394,7 +394,8 @@ export function LandingPage({
 
             <p className="text-base text-slate-200 max-w-[48ch] leading-relaxed mt-6">
               Bilingual English and Mandarin narration with neural voices, expression pacing, and
-              broadcast mastering. Download the Windows app for full offline synthesis.
+              broadcast mastering. Download the portable Windows or macOS app with 1-click local
+              neural engine setup.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-3">
@@ -407,7 +408,7 @@ export function LandingPage({
                     className="bg-blue-600 hover:bg-blue-500 text-white text-base font-semibold px-7 py-3.5 rounded-full inline-flex items-center gap-2.5 transition-colors lp-ease"
                   >
                     <Download className="w-4 h-4" aria-hidden="true" />
-                    <span>Download for Windows (.exe)</span>
+                    <span>Download for Windows &amp; macOS</span>
                   </a>
 
                   <button
@@ -436,7 +437,7 @@ export function LandingPage({
                     className="text-sm font-medium text-slate-200 hover:text-white underline underline-offset-4 decoration-white/40 hover:decoration-white inline-flex items-center gap-1.5 transition-colors lp-ease"
                   >
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Download portable Windows (.exe)</span>
+                    <span>Download portable Windows &amp; macOS</span>
                   </a>
                 </>
               )}
@@ -813,7 +814,7 @@ export function LandingPage({
                       Privacy and setup
                     </td>
                     <td className="py-5 px-6 text-[#0B1221] bg-[#F8FAFC] align-top">
-                      Portable Windows .exe or local source install
+                      Portable Windows &amp; macOS ZIP with 1-click PyTorch &amp; F5-TTS installer
                     </td>
                     <td className="py-5 px-6 text-slate-600 align-top">
                       Opens immediately in browser with zero install
@@ -834,7 +835,7 @@ export function LandingPage({
                 className="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-base font-semibold px-6 py-3 rounded-full inline-flex items-center gap-2 transition-colors lp-ease"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
-                <span>Download desktop release (.exe)</span>
+                <span>Download Windows &amp; macOS release</span>
               </a>
 
               <div className="flex flex-wrap items-center gap-x-7 gap-y-2 text-sm font-medium text-slate-700">
@@ -877,8 +878,8 @@ export function LandingPage({
                 Ready for the real voice studio?
               </h2>
               <p className="text-base text-slate-300 max-w-[52ch] leading-relaxed">
-                Download the portable Windows release or run from source to synthesize unlimited
-                English and Mandarin scripts with the local neural engine.
+                Download the portable Windows or macOS release and run the bundled 1-click installer
+                to synthesize unlimited English and Mandarin scripts with the local neural engine.
                 {isStaticWebMode
                   ? ' This browser session runs in static web demo mode.'
                   : ''}
@@ -893,7 +894,7 @@ export function LandingPage({
                 className="bg-blue-600 hover:bg-blue-500 text-white text-base font-semibold px-7 py-3.5 rounded-full inline-flex items-center gap-2.5 transition-colors lp-ease"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
-                <span>Download for Windows (.exe)</span>
+                <span>Download Windows &amp; macOS</span>
               </a>
 
               <div className="flex flex-wrap items-center lg:justify-end gap-x-6 gap-y-2 text-sm text-slate-300">

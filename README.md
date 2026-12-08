@@ -1,18 +1,18 @@
-# AvESLuTion Voice v1.1.1 — Text to Audio Studio
+# AvESLuTion Voice v1.1.2 — Text to Audio Studio
 
 > 🌐 **Part of the [avescheong Unified Ecosystem Hub](https://avescheong.github.io/GitHub_Aves_Cheong/)** — explore the live interactive map, 3D Cosmos, and all connected projects.
 
-**AvESLuTion Voice** (`v1.1.1`) is a bilingual (**English & Mandarin Chinese**) text-to-audio, zero-shot voice cloning, multi-voice dialogue, headless Python CLI, and broadcast audio mastering studio. It combines **14 built-in voices** (including **4 bundled offline studio voices** with **48 pre-mastered WAVs** + **16 symmetric EN/ZH reference stems** = **64 cataloged files**), a **standalone air-gapped Python 3.11 CLI** (`scripts/vo_cli.py`) supporting **ONNX CPU (`Kokoro-82M v1.0` / `Piper VITS`)** and **local F5-TTS**, a **Closed-Loop Google Drive VO Bridge**, an **Instant Voice Cloner Lab**, a **shared 30-tag Human Performance spec** (`shared/expression_tags.json`), real-time **Broadcast Vocal Mastering DSP + ITU-R BS.1770 LUFS normalization**, and local IndexedDB project persistence.
+**AvESLuTion Voice** (`v1.1.2`) is a bilingual (**English & Mandarin Chinese**) text-to-audio, zero-shot voice cloning, multi-voice dialogue, headless Python CLI, and broadcast audio mastering studio. It combines a **Two-Tier Voice Engine** (**Tier 1 Primary**: Studio Neural Audio Ingest `--engine ingest` & local GPU/MPS/CPU F5-TTS; **Tier 2 Fallback**: upgraded air-gapped Kokoro-82M FP16/INT8 ONNX with stressed CMUdict/Pinyin dictionary G2P), **14 built-in voices** (**64 cataloged offline voice assets**), **portable Windows & macOS releases with a built-in 1-click PyTorch + F5-TTS auto-installer**, a **Closed-Loop Google Drive VO Bridge**, an **Instant Voice Cloner Lab**, a **shared 30-tag Human Performance spec**, real-time **Broadcast Mastering DSP + ITU-R BS.1770 LUFS normalization**, and local IndexedDB project persistence.
 
 ---
 
-## What's New in `v1.1.1` (Air-Gapped Drive 8 MB ONNX & Version Tracking Release)
+## What's New in `v1.1.2` (Two-Tier Voice Engine, Dictionary G2P & Portable Win/Mac Auto-Installer)
 
-- **Version Tracking in Product Title**: Displays **`v1.1.1`** (sourced directly from `package.json`) beside **AvESLuTion Voice** across the browser tab `<title>`, Landing Page header & footer, Studio desktop sidebar, mobile header, Settings brand preview, and standalone `.exe` startup banner.
-- **Hard 10 MB Drive Download Guardrail & `<= 8 MB` Model Chunking**: Lowered `03_Models/reassemble_models.py` default `--chunk-mb` to **`8.0`** (warning above `9.5 MB`) with multi-file splitting for both `kokoro-v1.0.int8.onnx` (~88 MB -> ~11 chunks) and `voices-v1.0.bin` (~27 MB -> ~4 chunks) plus explicit Drive MCP retrieval rules in `agent.md`, `HANDOVER_CURRENT.md`, and `DRIVE_MANIFEST.json`.
-- **1-Command ONNX Model Prep (`bun run setup:onnx-models` / `scripts/prepare_onnx_models.py`)**: Downloads `kokoro-v1.0.int8.onnx` + `voices-v1.0.bin`, splits into Drive-safe `<= 8 MB` chunks + `SHA256SUMS.txt`, removes unsplit `> 8 MB` originals, and verifies real `--engine onnx --strict-neural` speech audio.
-- **Verified Kokoro-82M v1.0 ONNX Schema (`scripts/vo_onnx_engine.py`)**: Loads `voices-v1.0.bin` as a NumPy `.npz` archive with exact `int64 [1, N]` `tokens`/`input_ids`, token-length-indexed `float32 [1, 256]` `style`, `float32 [1]` `speed`, complete Kokoro v1.0 EN/ZH IPA vocabulary, long-script `<= 510`-phoneme chunking, and sanitized 24 kHz `float32` output.
-- **Live-Verified Closed-Loop Pipeline (`v1.1.0` Baseline)**: Verified end-to-end inside an air-gapped Gemini Linux VM (`Python 3.11` + `onnxruntime` + `numpy` + `scipy` + `ffmpeg`, zero Bun/PyTorch/internet) with true `-16.1 LUFS` / `-0.9 dBTP` mastering, acoustic SRT alignment, 64 symmetric offline voice assets, shared 30-tag DSP (`shared/expression_tags.json`), offline zero-shot voice cloning, and 1-click **Export VO Job** / **Import Result Pack** in Studio & Settings.
+- **Portable Windows & macOS Releases + 1-Click PyTorch & F5-TTS Auto-Installer**: GitHub Releases now ships ready-to-run portable ZIPs for **Windows (`win-x64`)**, **macOS Apple Silicon (`macos-arm64`)**, and **macOS Intel (`macos-x64`)**. Each bundle packs the compiled binary with a built-in `--install-engine` command and double-click launcher (**`Install-Offline-Engine.bat`** on Windows / **`Install-Offline-Engine.command`** on macOS) that automatically detects/installs Python 3.11, creates an isolated `offline_voices/engine/venv/`, installs PyTorch (**NVIDIA CUDA 12.4** / **Apple Silicon MPS GPU** / **CPU**) + `f5-tts==1.2.0`, and caches `F5TTS_v1_Base` weights locally—with **zero Bun or Node.js required**!
+- **Tier 1 Primary Studio Audio Ingest (`--engine ingest` / `--ingest-dir`)**: Drop raw per-turn Studio WAV/MP3 takes (from Gemini native Studio TTS or a local F5-TTS workstation) into `01_Inputs/` via per-turn `audioFile` or `--ingest-dir <folder>` to run AvESLuTion Voice's full finishing pipeline (`>150 ms` silence trim, expression pauses, multi-speaker stitching, acoustic RMS SRT, true `-16`/`-14 LUFS` `studio` mastering, `cues.json`, and `<10 MB` `vo_result_pack.zip`).
+- **Tier 2 Air-Gapped ONNX Real Dictionary G2P & FP16 Support**: Upgraded `scripts/vo_onnx_engine.py` + `scripts/prepare_onnx_models.py` to build and load compact gzipped pure-Python G2P dictionaries (`03_Models/cmudict_ipa.json.gz` ~125k English words with `ˈ`/`ˌ` stress marks + `03_Models/zh_pinyin_ipa.json.gz` Mandarin IPA, `<3 MB` combined) plus `--variant fp16` (`kokoro-v1.0.fp16.onnx`, auto-prioritized over `int8`/`fp32`) while keeping every Drive chunk `<= 8 MB`.
+- **180s+ `< 10 MB` Drive Result Pack & Browser Web Audio MP3 Import**: Added `--pack-mp3-only` (and automatic switch when full WAV+MP3 `vo_result_pack.zip` exceeds `9.5 MB`) so 3-minute+ episodes stay `~4 MB` under Drive's 10 MB limit, and upgraded Web UI **Import Result Pack** to seamlessly decode `master_vo.mp3` via `AudioContext.decodeAudioData`.
+- **Tight Pacing Silence Trimming (`trim_chunk_silence`)**: Trims excessive leading/trailing silence (`> 150 ms`) from every synthesized and ingested chunk before inserting explicit `pauseAfterMs`.
 
 ---
 
@@ -82,18 +82,31 @@ Preview the browser UI at:
 
 ## Quick Start
 
-### Option A: Headless Python 3.11 CLI & Air-Gapped ONNX Setup (Cloud VM / Agent / Batch)
+### Option A: Portable Windows & macOS Releases + 1-Click Auto-Installer (Recommended for End Users — Zero Bun Required!)
+1. Download the portable ZIP for your OS from [GitHub Releases](https://github.com/avescheong/AvEsLution_Voice/releases/latest):
+   - **Windows (x64)**: `AvESLuTion-Voice-v1.1.2-win-x64.zip`
+   - **macOS Apple Silicon (M1/M2/M3/M4)**: `AvESLuTion-Voice-v1.1.2-macos-arm64.zip`
+   - **macOS Intel**: `AvESLuTion-Voice-v1.1.2-macos-x64.zip`
+2. Extract the ZIP folder anywhere on your computer.
+3. **One-Time Unlimited Local Neural Engine Setup**: Double-click **`Install-Offline-Engine.bat`** (Windows) or **`Install-Offline-Engine.command`** (macOS) — it runs the bundled binary's `--install-engine --auto-python` command to automatically install Python 3.11 (via `winget`/`brew` if missing), create an isolated `offline_voices/engine/venv/`, install PyTorch (**NVIDIA CUDA 12.4** / **Apple MPS GPU** / **CPU**) + `f5-tts==1.2.0`, and pre-cache `F5TTS_v1_Base` + `vocos` weights locally.
+4. **Launch the Studio**: Double-click **`AvESLuTion_Voice.exe`** (Windows) or **`Start-AvESLuTion-Voice.command`** (macOS) to open the Studio at `http://localhost:3000` and generate unlimited offline voiceovers!
+
+### Option B: Headless Python 3.11 CLI (Tier 1 Studio Ingest & Tier 2 Air-Gapped ONNX)
 ```bash
-# 1. On an internet-connected PC (one-time): download Kokoro-82M INT8 + voices-v1.0.bin,
-#    split into Drive-safe <=8 MB chunks in 03_Models/, and verify with --strict-neural:
-bun run setup:onnx-models
-# (or directly: python3 scripts/prepare_onnx_models.py)
+# Tier 1 (Primary — Best Quality): Ingest raw Studio WAV/MP3 takes + full finishing pipeline:
+python3 scripts/vo_cli.py \
+  --input 01_Inputs/sample_job.json \
+  --ingest-dir 01_Inputs/takes/ \
+  --engine ingest \
+  --lufs -16 \
+  --out-dir 02_Outputs/episode_01/ \
+  --pack-zip
 
-# 2. On any air-gapped Linux VM (Python 3.11 + onnxruntime + numpy + scipy + ffmpeg):
-pip install -r requirements.txt
+# Tier 2 (Fallback — Air-Gapped ONNX): One-time prep on a connected PC (Kokoro FP16/INT8 + CMUdict/Pinyin G2P dicts, <=8 MB chunks):
+python3 scripts/prepare_onnx_models.py --variant fp16
+# (or `bun run setup:onnx-models` for INT8)
 
-# 3. Render a complete broadcast-mastered episode + vo_result_pack.zip
-#    (auto-reassembles 03_Models/*.part_XXX with SHA-256 verification before inference):
+# Render headlessly on any air-gapped Linux VM (auto-compacts >9.5 MB packs to mp3-only <10 MB):
 python3 scripts/vo_cli.py \
   --input 01_Inputs/sample_job.json \
   --engine auto \
@@ -101,27 +114,23 @@ python3 scripts/vo_cli.py \
   --out-dir 02_Outputs/sample_run/ \
   --pack-zip
 ```
-> **Google Drive 10 MB Download Rule:** When pulling assets from Google Drive via an AI agent tool, never download files `> 10 MB` (such as `AvESLuTion-Voice-Offline-Voices-All.zip`). Pull `03_Models/*.part_XXX` (`<= 8 MB` each) + `SHA256SUMS.txt` or individual `< 1 MB` WAVs from `public/offline-voices/`.
 
-### Option B: Web Studio from Source (Development & Local Server)
-**Prerequisites**: [Bun](https://bun.sh/) (`1.4+`)
-```powershell
+### Option C: Web Studio & Unlimited Local F5-TTS from Source (Developers)
+**Prerequisites**: [Bun](https://bun.sh/) (`1.4+`) + Python `3.10–3.12`
+```bash
 bun install
-bun run dev
-# Open http://localhost:3000
+bun run setup:offline-engine   # Installs isolated PyTorch (CUDA/MPS/CPU) + F5-TTS + weights
+bun run dev                    # Open http://localhost:3000
 ```
 
-### Option C: Unlimited Local GPU/CPU Neural Engine (`offline_voices/engine/`)
-```powershell
-bun run setup:offline-engine
-bun run setup:arthur-offline
+### Option D: Build Portable Windows / macOS Executables Locally
+```bash
+bun run build:exe              # Windows AvESLuTion_Voice.exe
+bun run build:mac:arm64        # macOS Apple Silicon AvESLuTion_Voice
+bun run build:mac:x64          # macOS Intel AvESLuTion_Voice
+bun run package:release        # Full Windows portable release ZIP + offline packs + SHA256SUMS
+bun run package:release:mac    # Full macOS portable release ZIP + offline packs + SHA256SUMS
 ```
-
-### Option D: Standalone Windows Executable (`AvESLuTion_Voice.exe`)
-```powershell
-bun run build:exe
-```
-Double-click `AvESLuTion_Voice.exe` anywhere on Windows (keep `offline_voices/` next to the `.exe` to unlock unlimited custom-script F5-TTS offline).
 
 ---
 
@@ -129,10 +138,9 @@ Double-click `AvESLuTion_Voice.exe` anywhere on Windows (keep `offline_voices/` 
 
 All source code, **all 48 pre-mastered WAV clips**, and **all 16 symmetric EN/ZH reference stems** (**64 files**) are tracked directly in Git:
 
-1. **Direct 1-Click Offline Voices ZIP (Right Inside GitHub)**:
-   - 👉 **[`offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip`](offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip)** — complete 64-file pack (48 broadcast-mastered `-16 LUFS` WAV clips + 16 symmetric EN/ZH reference stems & transcripts + `manifest.json`), built with Windows-safe `0x20` ZIP attributes.
-   - Or browse individual assets in [`public/offline-voices/`](public/offline-voices/) and [`offline_voices/`](offline_voices/).
-2. **Automated GitHub Releases**: Every push to `main` (or `v*` tag / manual workflow dispatch) tests, builds `AvESLuTion_Voice.exe`, and publishes all 5 offline ZIP packs + portable Windows ZIP + `SHA256SUMS.txt`.
+1. **Automated Cross-Platform GitHub Releases**: Every push to `main` (or `v*` tag / manual workflow dispatch) runs TypeScript + Python tests, builds **Windows (`win-x64`)**, **macOS Apple Silicon (`macos-arm64`)**, and **macOS Intel (`macos-x64`)** portable bundles (each with the 1-click PyTorch + F5-TTS auto-installer), packages all 5 offline voice ZIPs, and publishes `SHA256SUMS.txt`.
+2. **Direct 1-Click Offline Voices ZIP (Right Inside GitHub)**:
+   - 👉 **[`offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip`](offline_voices/AvESLuTion-Voice-Offline-Voices-All.zip)** — complete 64-file pack (48 broadcast-mastered `-16 LUFS` WAV clips + 16 symmetric EN/ZH reference stems & transcripts + `manifest.json`).
 3. **In-App Downloads**: Open **Settings → Permanent Offline Voice Assets** to download **All Offline Voices (.zip)**, individual packs (**Quentin**, **Clara**, **Miles**, **Arthur**), or **`manifest.json`**.
 
 ---
@@ -141,17 +149,17 @@ All source code, **all 48 pre-mastered WAV clips**, and **all 16 symmetric EN/ZH
 
 | Command | Description |
 | :--- | :--- |
-| `bun run setup:onnx-models` | 1-command Kokoro-82M INT8 + `voices-v1.0.bin` download, `<= 8 MB` Drive chunking & `--engine onnx --strict-neural` smoke test |
-| `python3 scripts/vo_cli.py --input 01_Inputs/sample_job.json --engine auto --out-dir 02_Outputs/run/ --pack-zip` | Headless Python 3.11 closed-loop voiceover render (zero Bun/Node/API keys) |
-| `python3 -m unittest scripts/vo_cli_test.py` | Run Python CLI, DSP, G2P, Kokoro ONNX schema, acoustic SRT, LUFS & 8 MB chunker tests |
+| `bun run setup:onnx-models` | 1-command Kokoro-82M + `voices-v1.0.bin` + CMUdict/Pinyin G2P dicts, `<= 8 MB` Drive chunking & `--strict-neural` smoke test (`--variant fp16` supported) |
+| `python3 scripts/vo_cli.py --input 01_Inputs/sample_job.json --engine auto --out-dir 02_Outputs/run/ --pack-zip` | Headless Python 3.11 Two-Tier closed-loop voiceover CLI (`--engine ingest`, `--ingest-dir`, `--pack-mp3-only`) |
+| `python3 -m unittest scripts/vo_cli_test.py` | Run Python CLI, Tier 1 ingest, silence trim, dictionary G2P, Kokoro ONNX, LUFS & `<10 MB` pack tests |
 | `python3 03_Models/reassemble_models.py` | Verify & reassemble split `<= 8 MB` `.part_XXX` ONNX weights & voice archives in `03_Models/` |
 | `bun run dev` | Start Express API + Vite dev middleware on `http://localhost:3000` |
 | `bun run build` | Build production frontend assets into `dist/` |
 | `bun run start` | Serve production `dist/` and Express API (`NODE_ENV=production`) |
-| `bun run build:exe` | Build Vite bundle and compile standalone `AvESLuTion_Voice.exe` |
+| `bun run build:exe` / `bun run build:mac` | Compile standalone Windows (`AvESLuTion_Voice.exe`) or macOS (`AvESLuTion_Voice`) binary with built-in `--install-engine` |
+| `bun run package:release` / `bun run package:release:mac` | Package Windows or macOS portable ZIP (including 1-click auto-installer scripts & `arthur_f5_worker.py`) + `SHA256SUMS.txt` |
 | `bun run package:offline-voices` | Refresh `public/offline-voices/manifest.json` (64 files) and rebuild ZIP packs |
-| `bun run package:release` | Package Windows portable ZIP, `.exe`, offline packs, CLI scripts & `SHA256SUMS.txt` |
-| `bun run setup:offline-engine` | 1-command local install of PyTorch + F5-TTS + weights into `offline_voices/engine/` |
+| `bun run setup:offline-engine` | 1-command local install of PyTorch (CUDA/MPS/CPU) + F5-TTS + weights into `offline_voices/engine/` |
 | `bun run setup:arthur-offline` | Verify local `offline_voices/engine/` and stem installation |
 | `bun test` | Run TypeScript unit tests (`src/utils/*.test.ts`, `src/server/*.test.ts`) |
 | `bun run lint` | Run TypeScript type-checking (`tsc --noEmit`) |

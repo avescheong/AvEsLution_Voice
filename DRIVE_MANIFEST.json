@@ -1,28 +1,38 @@
 {
   "brand": "AvESLuTion Voice",
-  "version": "1.1.1",
-  "schemaVersion": 1,
-  "updatedAt": "2026-12-07",
+  "version": "1.1.2",
+  "schemaVersion": 2,
+  "updatedAt": "2026-12-08",
   "driveRoot": {
     "folderName": "AvEsLuTion_Voice_Studio",
     "folderId": "1r3AtzBN33z9GxqETisMrGs0l9-TdeGwr",
     "url": "https://drive.google.com/drive/folders/1r3AtzBN33z9GxqETisMrGs0l9-TdeGwr"
   },
+  "voiceEngineTiers": {
+    "tier1Primary": {
+      "engines": ["ingest", "f5-tts"],
+      "description": "Best broadcast quality: ingest per-turn Studio WAV/MP3 takes (--engine ingest / --ingest-dir) or local F5-TTS workstation (--engine f5-tts), finished with silence trim, pauses, RMS SRT, and -16/-14 LUFS studio mastering."
+    },
+    "tier2Fallback": {
+      "engines": ["onnx"],
+      "description": "Upgraded air-gapped Kokoro-82M ONNX (FP16/INT8) with stressed CMUdict/Pinyin gzipped G2P dictionaries (cmudict_ipa.json.gz + zh_pinyin_ipa.json.gz) whenever Tier 1 is unavailable."
+    }
+  },
   "folders": {
     "inputs": {
       "path": "01_Inputs",
       "driveFileId": null,
-      "purpose": "Incoming vo_job.json manifests, plain-text scripts, and custom voice reference stems (.wav + .txt)"
+      "purpose": "Incoming vo_job.json manifests, plain-text scripts, raw Tier 1 per-turn WAV/MP3 studio takes, and custom voice reference stems (.wav + .txt)"
     },
     "outputs": {
       "path": "02_Outputs",
       "driveFileId": null,
-      "purpose": "Rendered broadcast-mastered voiceover bundles (master_vo.wav, master_vo.mp3, master_vo.srt, cues.json, vo_result_pack.zip)"
+      "purpose": "Rendered broadcast-mastered voiceover bundles (master_vo.wav, master_vo.mp3, master_vo.srt, cues.json, and <10 MB Drive-safe vo_result_pack.zip)"
     },
     "models": {
       "path": "03_Models",
       "driveFileId": null,
-      "purpose": "Self-hosted CPU ONNX TTS weights (Kokoro-82M / Piper VITS), .part_XXX chunks, SHA256SUMS.txt, and reassemble_models.py"
+      "purpose": "Self-hosted CPU ONNX TTS weights (Kokoro-82M FP16/INT8 + voices-v1.0.bin <=8 MB .part_XXX chunks), cmudict_ipa.json.gz, zh_pinyin_ipa.json.gz, SHA256SUMS.txt, and reassemble_models.py"
     },
     "archive": {
       "path": "99_Archive",
@@ -34,7 +44,8 @@
     "hardPerFileDownloadLimitMb": 10,
     "recommendedChunkMb": 8,
     "warnAboveChunkMb": 9.5,
-    "agentRule": "Never download files >10 MB (such as AvESLuTion-Voice-Offline-Voices-All.zip or unsplit .onnx/.bin files) via Drive MCP. Always pull 03_Models/*.part_XXX (<=8 MB each) + SHA256SUMS.txt or individual <1 MB WAVs from public/offline-voices/ and offline_voices/<voice>/."
+    "resultPackAutoMp3ThresholdMb": 9.5,
+    "agentRule": "Never download files >10 MB via Drive MCP. Always pull 03_Models/*.part_XXX (<=8 MB each) + cmudict_ipa.json.gz + zh_pinyin_ipa.json.gz + SHA256SUMS.txt. For 3+ minute episodes, vo_cli.py auto-switches vo_result_pack.zip to mp3-only (~4 MB) when >9.5 MB (or pass --pack-mp3-only)."
   },
   "entrypoints": {
     "headlessCli": "scripts/vo_cli.py",

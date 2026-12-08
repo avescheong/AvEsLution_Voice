@@ -11,6 +11,7 @@ import {
   base64ToUint8Array,
   computeWaveformPeaks,
   decodeWav,
+  encodeWav,
   uint8ArrayToBase64,
 } from './audioProcessing';
 import type { ClonedVoiceRecord } from './voiceCloner';
@@ -197,31 +198,71 @@ function buildProjectFromResultAudio(params: {
   };
 }
 
+export interface ParseDriveArtifactOptions {
+  /** Optional audio decoder override (used by Node/Bun unit tests without Web Audio). */
+  decodeAudioToWav?: (compressedAudioBytes: Uint8Array) => Promise<Uint8Array>;
+}
+
+async function decodeCompressedAudioToWavBytes(audioBytes: Uint8Array): Promise<Uint8Array> {
+  const AudioCtx =
+    typeof window !== 'undefined'
+      ? window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      : undefined;
+  if (!AudioCtx) {
+    throw new Error(
+      'Web Audio API is unavailable to decode master_vo.mp3. Open AvESLuTion Voice in a modern browser.'
+    );
+  }
+  const ctx = new AudioCtx();
+  try {
+    const copy = audioBytes.slice().buffer;
+    const decoded = await ctx.decodeAudioData(copy);
+    const length = decoded.length;
+    const channels = decoded.numberOfChannels;
+    const mono = new Float32Array(length);
+    for (let ch = 0; ch < channels; ch++) {
+      const chData = decoded.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        mono[i] += chData[i] / channels;
+      }
+    }
+    return encodeWav(mono, decoded.sampleRate);
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
 /**
  * Parses an imported Closed-Loop Drive artifact:
- * - `.zip` (`vo_result_pack.zip` from `scripts/vo_cli.py --pack-zip`)
+ * - `.zip` (`vo_result_pack.zip` from `scripts/vo_cli.py --pack-zip`, supporting both WAV+MP3 and MP3-only <10 MB packs)
  * - `.json` (`vo_job.json` to load into Studio, or `cues.json` with embedded `audioBase64`)
- * - `.wav` (standalone `master_vo.wav` directly into the Projects library)
+ * - `.wav` or `.mp3` (standalone `master_vo.wav` / `master_vo.mp3` directly into the Projects library)
  */
 export async function parseImportedDriveArtifact(
   bytes: Uint8Array,
   filename: string,
-  preferredFormat: ExportFormat = 'mp3'
+  preferredFormat: ExportFormat = 'mp3',
+  options?: ParseDriveArtifactOptions
 ): Promise<ImportedBridgePayload> {
   const lower = filename.toLowerCase();
   const baseTitle = filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Drive VO Import';
+  const decodeAudio = options?.decodeAudioToWav ?? decodeCompressedAudioToWavBytes;
 
   // 1. ZIP Result Pack (`vo_result_pack.zip`)
   const isZipSig = bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (lower.endsWith('.zip') || isZipSig) {
     const entries = await readZipArchive(bytes);
     let wavBytes: Uint8Array | undefined;
+    let mp3Bytes: Uint8Array | undefined;
     let cuesManifest: VoResultCuesManifest | undefined;
 
     for (const [entryPath, payload] of entries.entries()) {
       const base = entryPath.split('/').pop()?.toLowerCase() ?? '';
       if (base === 'master_vo.wav' || (!wavBytes && base.endsWith('.wav'))) {
         wavBytes = payload;
+      } else if (base === 'master_vo.mp3' || (!mp3Bytes && base.endsWith('.mp3'))) {
+        mp3Bytes = payload;
       } else if (base === 'cues.json' || (!cuesManifest && base.endsWith('.json'))) {
         try {
           cuesManifest = JSON.parse(new TextDecoder().decode(payload)) as VoResultCuesManifest;
@@ -231,8 +272,12 @@ export async function parseImportedDriveArtifact(
       }
     }
 
+    if (!wavBytes && mp3Bytes) {
+      wavBytes = await decodeAudio(mp3Bytes);
+    }
+
     if (!wavBytes) {
-      throw new Error('ZIP pack does not contain a master_vo.wav audio file.');
+      throw new Error('ZIP pack does not contain a master_vo.wav or master_vo.mp3 audio file.');
     }
 
     const built = buildProjectFromResultAudio({
@@ -259,6 +304,25 @@ export async function parseImportedDriveArtifact(
   if (lower.endsWith('.wav') || isRiffWav) {
     const built = buildProjectFromResultAudio({
       wavBytes: bytes,
+      fallbackTitle: baseTitle,
+      preferredFormat,
+    });
+    return {
+      kind: 'project',
+      project: built.project,
+      cueCount: built.cueCount,
+    };
+  }
+
+  // 2b. Direct MP3 audio (`master_vo.mp3`)
+  const isMp3Sig =
+    bytes.byteLength >= 3 &&
+    ((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || // ID3 tag
+      (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)); // MPEG frame sync
+  if (lower.endsWith('.mp3') || isMp3Sig) {
+    const decodedWav = await decodeAudio(bytes);
+    const built = buildProjectFromResultAudio({
+      wavBytes: decodedWav,
       fallbackTitle: baseTitle,
       preferredFormat,
     });

@@ -23,9 +23,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import importlib.util
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -43,14 +45,22 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from vo_dsp import read_wav_mono_f32  # noqa: E402
+from vo_onnx_engine import arpabet_to_kokoro_ipa, pinyin_to_kokoro_ipa  # noqa: E402
 
 KOKORO_RELEASE_BASE = (
     "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 )
 
+CMUDICT_URL = "https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict"
+PINYIN_DATA_URL = "https://raw.githubusercontent.com/mozillazg/pinyin-data/master/pinyin.txt"
+
 KOKORO_ASSETS: Dict[str, List[Tuple[str, str]]] = {
     "int8": [
         ("kokoro-v1.0.int8.onnx", f"{KOKORO_RELEASE_BASE}/kokoro-v1.0.int8.onnx"),
+        ("voices-v1.0.bin", f"{KOKORO_RELEASE_BASE}/voices-v1.0.bin"),
+    ],
+    "fp16": [
+        ("kokoro-v1.0.fp16.onnx", f"{KOKORO_RELEASE_BASE}/kokoro-v1.0.fp16.onnx"),
         ("voices-v1.0.bin", f"{KOKORO_RELEASE_BASE}/voices-v1.0.bin"),
     ],
     "fp32": [
@@ -78,7 +88,7 @@ def download_file_with_progress(url: str, dest: Path) -> None:
     print(f"[download] {dest.name} <- {url}")
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "AvESLuTion-Voice/1.1.1 (Kokoro ONNX Model Prep)"},
+        headers={"User-Agent": "AvESLuTion-Voice/1.1.2 (Kokoro ONNX Model Prep)"},
     )
     with urllib.request.urlopen(req, timeout=180) as resp, open(tmp_path, "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0)
@@ -102,15 +112,142 @@ def download_file_with_progress(url: str, dest: Path) -> None:
     print(f"[ok] Downloaded {dest.name} ({dest.stat().st_size / (1024 * 1024):.2f} MB)")
 
 
+def build_cmudict_ipa_gz(raw_cmudict_text: str, dest_gz: Path) -> int:
+    """Parses CMUdict ARPAbet lines and writes compact gzipped stressed Kokoro IPA JSON."""
+    entries: Dict[str, str] = {}
+    for line in raw_cmudict_text.splitlines():
+        line = line.strip()
+        if not line or line.startswith(";;;") or line.startswith("#"):
+            continue
+        # Strip inline comments if present
+        if "#" in line:
+            line = line.split("#", 1)[0].strip()
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            continue
+        word_raw, arpabet = parts
+        # Skip alternate pronunciations like WORD(2) so primary pronunciation wins
+        if "(" in word_raw:
+            continue
+        word = word_raw.lower()
+        ipa = arpabet_to_kokoro_ipa(arpabet)
+        if word and ipa and word not in entries:
+            entries[word] = ipa
+
+    dest_gz.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(dest_gz, "wt", encoding="utf-8", compresslevel=9) as fh:
+        json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
+    return len(entries)
+
+
+def build_zh_pinyin_ipa_gz(raw_pinyin_text: str, dest_gz: Path) -> int:
+    """Parses mozillazg/pinyin-data `pinyin.txt` and writes gzipped CJK -> Mandarin Kokoro IPA JSON."""
+    entries: Dict[str, str] = {}
+    line_re = re.compile(r"^U\+([0-9A-Fa-f]{4,5}):\s*([^#\s]+)")
+    for line in raw_pinyin_text.splitlines():
+        m = line_re.match(line.strip())
+        if not m:
+            continue
+        codepoint = int(m.group(1), 16)
+        first_reading = m.group(2).split(",", 1)[0].strip()
+        ipa = pinyin_to_kokoro_ipa(first_reading)
+        if ipa:
+            entries[chr(codepoint)] = ipa
+
+    dest_gz.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(dest_gz, "wt", encoding="utf-8", compresslevel=9) as fh:
+        json.dump(entries, fh, ensure_ascii=False, separators=(",", ":"))
+    return len(entries)
+
+
+def prepare_g2p_dictionaries(
+    models_dir: Path,
+    reassemble_mod: object,
+    local_source_dir: Optional[Path] = None,
+) -> Dict[str, int]:
+    """Downloads or converts CMUdict & Mandarin Pinyin into compact <3 MB gzipped IPA dicts."""
+    counts: Dict[str, int] = {}
+    sums_path = models_dir / "SHA256SUMS.txt"
+    checksums = reassemble_mod.load_checksums(sums_path)
+
+    # 1. English CMUdict -> cmudict_ipa.json.gz
+    cmu_gz = models_dir / "cmudict_ipa.json.gz"
+    if local_source_dir is not None and (local_source_dir / "cmudict_ipa.json.gz").is_file():
+        shutil.copy2(local_source_dir / "cmudict_ipa.json.gz", cmu_gz)
+        with gzip.open(cmu_gz, "rt", encoding="utf-8") as fh:
+            counts["cmudict"] = len(json.load(fh))
+    elif local_source_dir is not None and (local_source_dir / "cmudict.dict").is_file():
+        counts["cmudict"] = build_cmudict_ipa_gz(
+            (local_source_dir / "cmudict.dict").read_text(encoding="utf-8", errors="ignore"),
+            cmu_gz,
+        )
+    elif not cmu_gz.is_file():
+        tmp_cmu = models_dir / ".cmudict.dict.tmp"
+        try:
+            download_file_with_progress(CMUDICT_URL, tmp_cmu)
+            counts["cmudict"] = build_cmudict_ipa_gz(
+                tmp_cmu.read_text(encoding="utf-8", errors="ignore"),
+                cmu_gz,
+            )
+            print(
+                f"[ok] Built {cmu_gz.name}: {counts['cmudict']:,} English words "
+                f"({cmu_gz.stat().st_size / (1024 * 1024):.2f} MB)"
+            )
+        finally:
+            tmp_cmu.unlink(missing_ok=True)
+    else:
+        with gzip.open(cmu_gz, "rt", encoding="utf-8") as fh:
+            counts["cmudict"] = len(json.load(fh))
+
+    if cmu_gz.is_file():
+        checksums[cmu_gz.name] = reassemble_mod.sha256_file(cmu_gz)
+
+    # 2. Mandarin Pinyin -> zh_pinyin_ipa.json.gz
+    zh_gz = models_dir / "zh_pinyin_ipa.json.gz"
+    if local_source_dir is not None and (local_source_dir / "zh_pinyin_ipa.json.gz").is_file():
+        shutil.copy2(local_source_dir / "zh_pinyin_ipa.json.gz", zh_gz)
+        with gzip.open(zh_gz, "rt", encoding="utf-8") as fh:
+            counts["zhPinyin"] = len(json.load(fh))
+    elif local_source_dir is not None and (local_source_dir / "pinyin.txt").is_file():
+        counts["zhPinyin"] = build_zh_pinyin_ipa_gz(
+            (local_source_dir / "pinyin.txt").read_text(encoding="utf-8", errors="ignore"),
+            zh_gz,
+        )
+    elif not zh_gz.is_file():
+        tmp_zh = models_dir / ".pinyin.txt.tmp"
+        try:
+            download_file_with_progress(PINYIN_DATA_URL, tmp_zh)
+            counts["zhPinyin"] = build_zh_pinyin_ipa_gz(
+                tmp_zh.read_text(encoding="utf-8", errors="ignore"),
+                zh_gz,
+            )
+            print(
+                f"[ok] Built {zh_gz.name}: {counts['zhPinyin']:,} CJK characters "
+                f"({zh_gz.stat().st_size / (1024 * 1024):.2f} MB)"
+            )
+        finally:
+            tmp_zh.unlink(missing_ok=True)
+    else:
+        with gzip.open(zh_gz, "rt", encoding="utf-8") as fh:
+            counts["zhPinyin"] = len(json.load(fh))
+
+    if zh_gz.is_file():
+        checksums[zh_gz.name] = reassemble_mod.sha256_file(zh_gz)
+
+    reassemble_mod.write_checksums(sums_path, checksums)
+    return counts
+
+
 def prepare_onnx_models(
     models_dir: Path = DEFAULT_MODELS_DIR,
     variant: str = "int8",
     chunk_mb: float = DEFAULT_CHUNK_MB,
     keep_unsplit: bool = False,
     skip_smoke_test: bool = False,
+    skip_dictionaries: bool = False,
     local_source_dir: Optional[Path] = None,
 ) -> Dict[str, object]:
-    """Downloads (or stages locally), chunks <=8 MB into 03_Models/, and verifies ONNX speech."""
+    """Downloads (or stages locally), builds G2P dicts, chunks <=8 MB into 03_Models/, and verifies ONNX speech."""
     reassemble_mod = _load_reassemble_module()
     reassemble_mod.warn_if_chunk_exceeds_drive_limit(chunk_mb)
 
@@ -175,6 +312,10 @@ def prepare_onnx_models(
             split_summary[filename] = 0
             print(f"[ok] {filename} is <= {chunk_mb:g} MB; kept intact and recorded in SHA256SUMS.txt")
 
+    dict_counts: Dict[str, int] = {}
+    if not skip_dictionaries:
+        dict_counts = prepare_g2p_dictionaries(models_dir, reassemble_mod, local_source_dir=local_source_dir)
+
     smoke_result: Optional[Dict[str, object]] = None
     if not skip_smoke_test:
         smoke_result = run_onnx_smoke_test(models_dir)
@@ -185,6 +326,7 @@ def prepare_onnx_models(
         "chunkMb": chunk_mb,
         "keepUnsplit": keep_unsplit,
         "chunksPerFile": split_summary,
+        "g2pDictionaries": dict_counts,
         "smokeTest": smoke_result,
     }
 
@@ -200,7 +342,7 @@ def run_onnx_smoke_test(models_dir: Path) -> Dict[str, object]:
                 item.name == "reassemble_models.py"
                 or item.name == "SHA256SUMS.txt"
                 or ".part_" in item.name
-                or item.suffix in (".onnx", ".bin", ".npz", ".json")
+                or item.suffix in (".onnx", ".bin", ".npz", ".json", ".gz")
             ):
                 shutil.copy2(item, staging_models / item.name)
 
@@ -305,8 +447,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--variant",
         default="int8",
-        choices=["int8", "fp32"],
-        help="Kokoro-82M checkpoint variant (default: int8 ~88 MB; fp32 ~310 MB)",
+        choices=["int8", "fp16", "fp32"],
+        help="Kokoro-82M checkpoint variant (default: int8 ~88 MB; fp16 ~169 MB cleaner audio; fp32 ~310 MB)",
     )
     parser.add_argument(
         "--chunk-mb",
@@ -325,9 +467,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Skip the final --engine onnx --strict-neural inference verification",
     )
     parser.add_argument(
+        "--skip-dictionaries",
+        action="store_true",
+        help="Skip building cmudict_ipa.json.gz and zh_pinyin_ipa.json.gz into 03_Models/",
+    )
+    parser.add_argument(
         "--local-source-dir",
         default=None,
-        help="Optional local folder containing pre-downloaded kokoro-v1.0*.onnx and voices-v1.0.bin",
+        help="Optional local folder containing pre-downloaded kokoro-v1.0*.onnx, voices-v1.0.bin, and dicts",
     )
     args = parser.parse_args(argv)
 
@@ -337,11 +484,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         chunk_mb=args.chunk_mb,
         keep_unsplit=bool(args.keep_unsplit),
         skip_smoke_test=bool(args.skip_smoke_test),
+        skip_dictionaries=bool(args.skip_dictionaries),
         local_source_dir=Path(args.local_source_dir) if args.local_source_dir else None,
     )
     print(
         "[done] 03_Models/ is ready for Google Drive upload (all chunks <= "
-        f"{args.chunk_mb:g} MB): {json.dumps(summary['chunksPerFile'])}"
+        f"{args.chunk_mb:g} MB): {json.dumps(summary['chunksPerFile'])} "
+        f"dicts={json.dumps(summary['g2pDictionaries'])}"
     )
     return 0
 

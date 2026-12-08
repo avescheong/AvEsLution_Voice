@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """
-AvESLuTion Voice — Headless Agent-Callable Python 3.11 Voiceover CLI (v1.1.1).
+AvESLuTion Voice — Headless Agent-Callable Python 3.11 Voiceover CLI (v1.1.2).
 
-Zero Bun, zero Node, zero Express, zero browser dependencies. Runs cleanly inside
-air-gapped Linux cloud VMs (Python 3.11 + onnxruntime + numpy + scipy + ffmpeg)
-as well as local CUDA/CPU workstations with `offline_voices/engine/` (F5-TTS).
+Two-Tier Voice Architecture:
+  - Tier 1 (Primary — Best Broadcast Quality):
+      * `--engine ingest`: Ingests pre-rendered per-turn Studio WAV/MP3 takes
+        (from Gemini native Studio TTS or a local F5-TTS workstation) via
+        `audioFile` in `vo_job.json` or `--ingest-dir <folder>` and runs the
+        full finishing pipeline (silence trim, pauses, multi-speaker stitch,
+        acoustic RMS SRT, true ITU-R BS.1770 LUFS `studio` mastering,
+        `cues.json`, and Drive-safe `vo_result_pack.zip`).
+      * `--engine f5-tts`: Local zero-shot F5-TTS neural workstation.
+  - Tier 2 (Fallback — Upgraded Air-Gapped CPU ONNX):
+      * `--engine onnx`: Kokoro-82M v1.0 ONNX (FP16/INT8/FP32) with pure-Python
+        stressed dictionary G2P (`cmudict_ipa.json.gz` + `zh_pinyin_ipa.json.gz`).
 
 Example:
     python3 scripts/vo_cli.py \\
@@ -21,6 +30,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,17 +55,24 @@ from vo_dsp import (  # noqa: E402
     auto_tag_script_offline,
     build_prosody_chunks,
     build_srt_from_cues,
+    decode_audio_to_24k_mono_wav,
     detect_language,
     detect_speech_bounds,
+    extract_turn_tag_pause_ms,
     master_audio_lufs,
     parse_dialogue_script,
     read_wav_mono_f32,
     resolve_voice_alias,
     shape_wav_with_ffmpeg,
     strip_expression_tags,
+    trim_chunk_silence,
     write_wav_mono_16bit,
 )
 from vo_onnx_engine import OnnxTtsBackend  # noqa: E402
+
+APP_VERSION = "1.1.2"
+DRIVE_PACK_MAX_BYTES = int(9.5 * 1024 * 1024)
+INGEST_AUDIO_EXTS = (".wav", ".mp3", ".m4a", ".ogg", ".flac")
 
 VOICE_STEM_MAP: Dict[str, str] = {
     "OfflineQuentin": "quentin",
@@ -294,8 +311,44 @@ def synthesize_gemini_rest(
         write_wav_mono_16bit(out_wav, [s / 32768.0 for s in pcm], TARGET_SAMPLE_RATE)
 
 
+def _natural_sort_key(path: Path) -> List[Any]:
+    parts = re.split(r"(\d+)", path.name.lower())
+    return [int(p) if p.isdigit() else p for p in parts]
+
+
+def _resolve_ingest_audio_path(
+    raw_path: Optional[str],
+    input_dir: Optional[Path],
+    ingest_dir: Optional[Path],
+    repo_root: Path,
+) -> Optional[str]:
+    if not raw_path:
+        return None
+    p = Path(raw_path)
+    if p.is_absolute():
+        return str(p)
+    for base in (input_dir, ingest_dir, repo_root):
+        if base is not None:
+            cand = (base / p).resolve()
+            if cand.is_file():
+                return str(cand)
+    return str(((input_dir or repo_root) / p).resolve())
+
+
+def _discover_ingest_files(ingest_dir: Path) -> List[Path]:
+    if not ingest_dir.is_dir():
+        raise FileNotFoundError(f"Ingest directory not found: {ingest_dir}")
+    files = [
+        p
+        for p in ingest_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in INGEST_AUDIO_EXTS
+    ]
+    files.sort(key=_natural_sort_key)
+    return files
+
+
 def load_job_input(
-    input_path: Path,
+    input_path: Optional[Path],
     cli_voice: Optional[str],
     cli_lang: Optional[str],
     cli_style: Optional[str],
@@ -304,19 +357,31 @@ def load_job_input(
     cli_auto_tag: Optional[str],
     cli_ref_wav: Optional[Path],
     cli_ref_text: Optional[str],
+    cli_ingest_dir: Optional[Path] = None,
+    repo_root: Path = REPO_ROOT,
 ) -> Dict[str, Any]:
-    """Loads either a structured vo_job.json or a plain-text script (.txt/.md)."""
-    if not input_path.is_file():
-        raise FileNotFoundError(f"Input file not found: {input_path}")
+    """Loads either a structured vo_job.json, plain-text script (.txt/.md), or --ingest-dir takes."""
+    job: Dict[str, Any]
+    input_dir: Optional[Path] = None
 
-    if input_path.suffix.lower() == ".json":
-        job = json.loads(input_path.read_text(encoding="utf-8"))
-    else:
-        raw_text = input_path.read_text(encoding="utf-8").strip()
+    if input_path is not None:
+        if not input_path.is_file():
+            raise FileNotFoundError(f"Input file not found: {input_path}")
+        input_dir = input_path.parent
+        if input_path.suffix.lower() == ".json":
+            job = json.loads(input_path.read_text(encoding="utf-8"))
+        else:
+            raw_text = input_path.read_text(encoding="utf-8").strip()
+            job = {
+                "title": input_path.stem.replace("_", " ").replace("-", " ").title(),
+                "script": raw_text,
+            }
+    elif cli_ingest_dir is not None:
         job = {
-            "title": input_path.stem.replace("_", " ").replace("-", " ").title(),
-            "script": raw_text,
+            "title": cli_ingest_dir.name.replace("_", " ").replace("-", " ").title(),
         }
+    else:
+        raise ValueError("Provide --input <vo_job.json|script.txt> and/or --ingest-dir <folder>.")
 
     voice = resolve_voice_alias(cli_voice or str(job.get("voiceName", "OfflineQuentin")))
     style = str(cli_style or job.get("styleId") or "documentary").lower()
@@ -332,33 +397,47 @@ def load_job_input(
     ref_wav_b64 = custom_ref.get("wavBase64") if custom_ref else None
     ref_text = cli_ref_text if cli_ref_text is not None else (custom_ref.get("transcript", "") if custom_ref else "")
 
+    job_ingest_dir_raw = job.get("ingestDir")
+    effective_ingest_dir = cli_ingest_dir
+    if effective_ingest_dir is None and isinstance(job_ingest_dir_raw, str) and job_ingest_dir_raw.strip():
+        cand = Path(job_ingest_dir_raw.strip())
+        if not cand.is_absolute() and input_dir is not None:
+            cand = (input_dir / cand).resolve()
+        effective_ingest_dir = cand
+
     turns: List[DialogueTurn] = []
     if isinstance(job.get("turns"), list) and job["turns"]:
         for t in job["turns"]:
             t_text = str(t.get("text", "")).strip()
-            if not t_text:
+            raw_audio = t.get("audioFile") or t.get("audioPath")
+            if not t_text and not raw_audio:
                 continue
             t_speaker = str(t.get("speaker") or t.get("voiceName") or voice)
             t_voice = resolve_voice_alias(str(t.get("voiceName") or t_speaker), voice)
             t_lang = str(t.get("language") or detect_language(t_text, language)).lower()
             t_style = str(t.get("styleId") or style).lower()
             t_pause = int(t.get("pauseAfterMs", 320))
+            resolved_audio = _resolve_ingest_audio_path(
+                str(raw_audio) if raw_audio else None,
+                input_dir=input_dir,
+                ingest_dir=effective_ingest_dir,
+                repo_root=repo_root,
+            )
             turns.append(
                 DialogueTurn(
                     speaker_label=t_speaker,
                     voice_name=t_voice,
-                    text=t_text,
+                    text=t_text or Path(str(raw_audio)).stem.replace("_", " "),
                     language=t_lang,
                     style_id=t_style,
                     pause_after_ms=t_pause,
                     ref_wav=t.get("refWav") or ref_wav_path,
                     ref_text=t.get("refText") or ref_text,
+                    audio_file=resolved_audio,
                 )
             )
-    else:
+    elif str(job.get("script", "")).strip():
         script_text = str(job.get("script", "")).strip()
-        if not script_text:
-            raise ValueError("Input job contains no script or turns.")
         turns = parse_dialogue_script(
             script_text,
             default_voice=voice,
@@ -371,9 +450,43 @@ def load_job_input(
             if ref_text:
                 t.ref_text = ref_text
 
+    # Bind audio files from --ingest-dir (e.g. turn_01.wav, turn_02.mp3, ...)
+    if effective_ingest_dir is not None:
+        ingest_files = _discover_ingest_files(effective_ingest_dir)
+        if not turns:
+            for idx, audio_p in enumerate(ingest_files, start=1):
+                turns.append(
+                    DialogueTurn(
+                        speaker_label=voice,
+                        voice_name=voice,
+                        text=f"Turn {idx:02d}",
+                        language=language,
+                        style_id=style,
+                        pause_after_ms=320,
+                        audio_file=str(audio_p.resolve()),
+                    )
+                )
+        else:
+            stem_lookup = {p.stem.lower(): p for p in ingest_files}
+            for idx, turn in enumerate(turns, start=1):
+                if turn.audio_file:
+                    continue
+                matched: Optional[Path] = None
+                for key in (f"turn_{idx:02d}", f"turn_{idx}", f"seg_{idx:02d}", f"{idx:02d}", f"{idx}"):
+                    if key in stem_lookup:
+                        matched = stem_lookup[key]
+                        break
+                if matched is None and idx - 1 < len(ingest_files):
+                    matched = ingest_files[idx - 1]
+                if matched is not None:
+                    turn.audio_file = str(matched.resolve())
+
+    if not turns:
+        raise ValueError("Input job contains no script, turns, or ingest audio files.")
+
     return {
         "jobId": str(job.get("jobId") or f"vo-{int(time.time())}"),
-        "title": str(job.get("title") or input_path.stem),
+        "title": str(job.get("title") or (input_path.stem if input_path else "AvESLuTion Voice Episode")),
         "voiceName": voice,
         "language": language,
         "styleId": style,
@@ -384,6 +497,7 @@ def load_job_input(
         "basePitchSemitones": base_pitch,
         "customRefWavBase64": ref_wav_b64,
         "customRefText": ref_text,
+        "ingestDir": str(effective_ingest_dir) if effective_ingest_dir else None,
         "turns": turns,
     }
 
@@ -402,7 +516,7 @@ def write_windows_safe_zip(zip_path: Path, files: List[Tuple[str, Path]]) -> Non
 
 
 def run_vo_pipeline(
-    input_path: Path,
+    input_path: Optional[Path],
     out_dir: Path,
     engine: str = "auto",
     voice: Optional[str] = None,
@@ -414,7 +528,9 @@ def run_vo_pipeline(
     ref_wav: Optional[Path] = None,
     ref_text: Optional[str] = None,
     models_dir: Optional[Path] = None,
+    ingest_dir: Optional[Path] = None,
     pack_zip: bool = False,
+    pack_mp3_only: bool = False,
     strict_neural: bool = False,
     repo_root: Path = REPO_ROOT,
 ) -> Dict[str, Any]:
@@ -428,18 +544,23 @@ def run_vo_pipeline(
         cli_auto_tag=auto_tag,
         cli_ref_wav=ref_wav,
         cli_ref_text=ref_text,
+        cli_ingest_dir=ingest_dir,
+        repo_root=repo_root,
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     models_root = models_dir or (repo_root / "03_Models")
 
+    has_ingest_audio = all(bool(t.audio_file) for t in job["turns"]) and len(job["turns"]) > 0
     f5_paths = resolve_local_f5_paths(repo_root)
     onnx_backend = OnnxTtsBackend(models_root)
     gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
     selected_engine = engine.lower()
     if selected_engine == "auto":
-        if f5_paths is not None:
+        if has_ingest_audio:
+            selected_engine = "ingest"
+        elif f5_paths is not None:
             selected_engine = "f5-tts"
         elif onnx_backend.is_ready:
             selected_engine = "onnx"
@@ -448,10 +569,16 @@ def run_vo_pipeline(
         else:
             if strict_neural:
                 raise RuntimeError(
-                    "No neural TTS engine available (no offline_voices/engine F5-TTS, "
+                    "No neural TTS engine available (no ingest audio files, no offline_voices/engine F5-TTS, "
                     "no 03_Models/*.onnx weights + onnxruntime, and no GEMINI_API_KEY)."
                 )
             selected_engine = "bundled"
+    elif selected_engine == "ingest":
+        missing = [idx for idx, t in enumerate(job["turns"], start=1) if not t.audio_file or not Path(t.audio_file).is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"Requested --engine ingest, but audioFile is missing or unreadable for turn(s): {missing}"
+            )
     elif selected_engine == "f5-tts" and f5_paths is None:
         raise RuntimeError("Requested --engine f5-tts, but offline_voices/engine/ is not installed.")
     elif selected_engine == "onnx" and not onnx_backend.is_ready:
@@ -480,6 +607,67 @@ def run_vo_pipeline(
         multi_speaker = len({t.speaker_label for t in job["turns"]}) > 1
 
         for turn in job["turns"]:
+            if selected_engine == "ingest":
+                seg_index += 1
+                assert turn.audio_file is not None
+                src_audio = Path(turn.audio_file)
+                raw_wav = temp_dir / f"raw_{seg_index:02d}.wav"
+                shaped_wav = out_dir / f"seg_{seg_index:02d}.wav"
+
+                decode_audio_to_24k_mono_wav(src_audio, raw_wav, sample_rate=TARGET_SAMPLE_RATE)
+                shape_wav_with_ffmpeg(
+                    raw_wav,
+                    shaped_wav,
+                    speed=job["baseSpeed"],
+                    pitch_semitones=job["basePitchSemitones"],
+                    gain=1.0,
+                    sample_rate=TARGET_SAMPLE_RATE,
+                )
+
+                seg_samples, seg_sr = read_wav_mono_f32(shaped_wav)
+                if seg_sr != TARGET_SAMPLE_RATE and shutil.which("ffmpeg"):
+                    resampled = temp_dir / f"rs_{seg_index:02d}.wav"
+                    shape_wav_with_ffmpeg(shaped_wav, resampled, sample_rate=TARGET_SAMPLE_RATE)
+                    shutil.move(str(resampled), str(shaped_wav))
+                    seg_samples, seg_sr = read_wav_mono_f32(shaped_wav)
+
+                # Trim excessive leading/trailing silence (>150 ms) before explicit pause insertion
+                seg_samples = trim_chunk_silence(seg_samples, seg_sr, max_edge_silence_ms=150)
+                seg_samples = apply_edge_fade(seg_samples, seg_sr, fade_in_ms=10, fade_out_ms=14)
+                write_wav_mono_16bit(shaped_wav, seg_samples, seg_sr)
+                seg_files.append(shaped_wav)
+
+                onset_sec, offset_sec = detect_speech_bounds(seg_samples, seg_sr)
+                seg_dur = len(seg_samples) / float(seg_sr)
+                cues.append(
+                    {
+                        "index": seg_index,
+                        "segmentFile": shaped_wav.name,
+                        "sourceAudio": src_audio.name,
+                        "speaker": turn.speaker_label,
+                        "voiceName": turn.voice_name,
+                        "language": turn.language,
+                        "styleId": turn.style_id,
+                        "text": strip_expression_tags(turn.text),
+                        "rawStartSec": round(cursor_sec, 3),
+                        "rawEndSec": round(cursor_sec + seg_dur, 3),
+                        "startSec": round(cursor_sec + onset_sec, 3),
+                        "endSec": round(cursor_sec + offset_sec, 3),
+                        "durationSec": round(seg_dur, 3),
+                    }
+                )
+
+                merged_samples.extend(seg_samples)
+                cursor_sec += seg_dur
+
+                tag_pause_ms = extract_turn_tag_pause_ms(turn.text)
+                pause_ms = max(turn.pause_after_ms, tag_pause_ms)
+                if pause_ms > 0:
+                    gap_len = int(round(TARGET_SAMPLE_RATE * pause_ms / 1000.0))
+                    merged_samples.extend([0.0] * gap_len)
+                    cursor_sec += gap_len / float(TARGET_SAMPLE_RATE)
+                continue
+
             turn_text = turn.text
             if job["autoTagIntensity"] in ("subtle", "natural", "expressive"):
                 turn_text = auto_tag_script_offline(
@@ -563,6 +751,8 @@ def run_vo_pipeline(
                     shutil.move(str(resampled), str(shaped_wav))
                     seg_samples, seg_sr = read_wav_mono_f32(shaped_wav)
 
+                # Trim excessive leading/trailing silence (>150 ms) to keep pacing tight
+                seg_samples = trim_chunk_silence(seg_samples, seg_sr, max_edge_silence_ms=150)
                 seg_samples = apply_edge_fade(
                     seg_samples,
                     seg_sr,
@@ -624,14 +814,22 @@ def run_vo_pipeline(
         final_samples, final_sr = read_wav_mono_f32(master_wav)
         final_dur = round(len(final_samples) / float(final_sr), 3)
 
+        engine_tier = (
+            "tier1-primary"
+            if selected_engine in ("ingest", "f5-tts")
+            else ("tier2-fallback" if selected_engine == "onnx" else "fallback")
+        )
+
         manifest: Dict[str, Any] = {
             "brand": "AvESLuTion Voice",
-            "schemaVersion": 1,
+            "version": APP_VERSION,
+            "schemaVersion": 2,
             "jobId": job["jobId"],
             "title": job["title"],
             "generatedAt": datetime.now(timezone.utc).isoformat(),
             "engineRequested": engine,
             "engineUsed": selected_engine,
+            "engineTier": engine_tier,
             "voiceName": job["voiceName"],
             "language": job["language"],
             "styleId": job["styleId"],
@@ -652,16 +850,39 @@ def run_vo_pipeline(
 
         if pack_zip:
             zip_path = out_dir / "vo_result_pack.zip"
-            pack_entries: List[Tuple[str, Path]] = [
-                ("master_vo.wav", master_wav),
-                ("master_vo.srt", master_srt),
-                ("cues.json", cues_path),
-            ]
-            if master_mp3.is_file():
-                pack_entries.append(("master_vo.mp3", master_mp3))
-            write_windows_safe_zip(zip_path, pack_entries)
+            use_mp3_only = bool(pack_mp3_only and master_mp3.is_file())
+            pack_mode = "mp3-only" if use_mp3_only else ("wav+mp3" if master_mp3.is_file() else "wav-only")
+
+            def _build_pack(mp3_only_flag: bool) -> int:
+                entries: List[Tuple[str, Path]] = []
+                if mp3_only_flag and master_mp3.is_file():
+                    entries.append(("master_vo.mp3", master_mp3))
+                else:
+                    entries.append(("master_vo.wav", master_wav))
+                    if master_mp3.is_file():
+                        entries.append(("master_vo.mp3", master_mp3))
+                entries.extend([("master_vo.srt", master_srt), ("cues.json", cues_path)])
+                write_windows_safe_zip(zip_path, entries)
+                return zip_path.stat().st_size
+
             manifest["files"]["resultPackZip"] = zip_path.name
+            manifest["files"]["resultPackMode"] = pack_mode
             cues_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+            zip_bytes = _build_pack(use_mp3_only)
+            # Auto-switch to mp3-only if full WAV+MP3 pack breaches 9.5 MB Drive ceiling
+            if not use_mp3_only and zip_bytes > DRIVE_PACK_MAX_BYTES and master_mp3.is_file():
+                use_mp3_only = True
+                pack_mode = "mp3-only"
+                manifest["files"]["resultPackMode"] = pack_mode
+                manifest["files"]["resultPackAutoCompacted"] = True
+                cues_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                zip_bytes = _build_pack(True)
+
+            manifest["files"]["resultPackBytes"] = zip_bytes
+            cues_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            # Rewrite ZIP once with final resultPackBytes metadata synced
+            _build_pack(use_mp3_only)
 
         return manifest
     finally:
@@ -673,15 +894,24 @@ def run_vo_pipeline(
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="vo_cli.py",
-        description="AvESLuTion Voice — Headless Python 3.11 Closed-Loop Voiceover CLI",
+        description=f"AvESLuTion Voice v{APP_VERSION} — Headless Python 3.11 Two-Tier Closed-Loop Voiceover CLI",
     )
-    parser.add_argument("--input", required=True, help="Path to vo_job.json or plain-text script (.txt/.md)")
+    parser.add_argument(
+        "--input",
+        default=None,
+        help="Path to vo_job.json or plain-text script (.txt/.md) (optional if --ingest-dir is supplied)",
+    )
     parser.add_argument("--out-dir", required=True, help="Output directory (e.g. 02_Outputs/episode_01/)")
     parser.add_argument(
         "--engine",
         default="auto",
-        choices=["auto", "f5-tts", "onnx", "gemini", "bundled"],
-        help="Synthesis backend (default: auto: f5-tts -> onnx -> gemini -> bundled)",
+        choices=["auto", "ingest", "f5-tts", "onnx", "gemini", "bundled"],
+        help="Synthesis backend (default: auto: ingest -> f5-tts -> onnx -> gemini -> bundled)",
+    )
+    parser.add_argument(
+        "--ingest-dir",
+        default=None,
+        help="Tier 1 Primary ingest directory containing per-turn studio WAV/MP3 takes (turn_01.wav, ...)",
     )
     parser.add_argument("--voice", default=None, help="Override voice ID or alias (Quentin, Clara, Miles, Arthur)")
     parser.add_argument("--language", default=None, choices=["en", "zh"], help="Override language (en/zh)")
@@ -696,7 +926,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--mastering",
         default=None,
         choices=["raw", "studio", "warm", "broadcast"],
-        help="Broadcast vocal mastering preset",
+        help="Broadcast vocal mastering preset (default: studio)",
     )
     parser.add_argument(
         "--auto-tag",
@@ -709,14 +939,22 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--models-dir", default=None, help="Override 03_Models/ directory for ONNX weights")
     parser.add_argument("--pack-zip", action="store_true", help="Bundle vo_result_pack.zip for Web UI import")
     parser.add_argument(
+        "--pack-mp3-only",
+        action="store_true",
+        help="Omit master_vo.wav from vo_result_pack.zip (keeps 3+ min packs ~4 MB, safely under Drive's 10 MB cap)",
+    )
+    parser.add_argument(
         "--strict-neural",
         action="store_true",
         help="Fail instead of falling back to bundled clips when no neural engine is installed",
     )
 
     args = parser.parse_args(argv)
+    if not args.input and not args.ingest_dir:
+        parser.error("Provide --input <vo_job.json|script.txt> and/or --ingest-dir <folder>.")
+
     manifest = run_vo_pipeline(
-        input_path=Path(args.input),
+        input_path=Path(args.input) if args.input else None,
         out_dir=Path(args.out_dir),
         engine=args.engine,
         voice=args.voice,
@@ -728,13 +966,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         ref_wav=Path(args.ref_wav) if args.ref_wav else None,
         ref_text=args.ref_text,
         models_dir=Path(args.models_dir) if args.models_dir else None,
+        ingest_dir=Path(args.ingest_dir) if args.ingest_dir else None,
         pack_zip=bool(args.pack_zip),
+        pack_mp3_only=bool(args.pack_mp3_only),
         strict_neural=bool(args.strict_neural),
     )
+    pack_note = ""
+    if manifest["files"].get("resultPackZip"):
+        pack_mb = (manifest["files"].get("resultPackBytes") or 0) / (1024 * 1024)
+        pack_note = f" pack={manifest['files'].get('resultPackMode')}({pack_mb:.2f}MB)"
     print(
-        f"[ok] AvESLuTion Voice CLI complete: engine={manifest['engineUsed']} "
-        f"duration={manifest['durationSec']}s lufs={manifest['mastering']['targetLufs']} "
-        f"cues={len(manifest['cues'])} out={args.out_dir}"
+        f"[ok] AvESLuTion Voice v{APP_VERSION} CLI complete: engine={manifest['engineUsed']} "
+        f"({manifest['engineTier']}) duration={manifest['durationSec']}s "
+        f"lufs={manifest['mastering']['targetLufs']} cues={len(manifest['cues'])}{pack_note} out={args.out_dir}"
     )
     return 0
 

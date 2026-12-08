@@ -29,9 +29,19 @@ from vo_dsp import (  # noqa: E402
     detect_speech_bounds,
     load_expression_tag_spec,
     parse_dialogue_script,
+    read_wav_mono_f32,
     strip_expression_tags,
+    trim_chunk_silence,
+    write_wav_mono_16bit,
 )
-from vo_onnx_engine import encode_phonemes_to_ids, KOKORO_DEFAULT_VOCAB, text_to_ipa  # noqa: E402
+from vo_onnx_engine import (  # noqa: E402
+    KOKORO_DEFAULT_VOCAB,
+    arpabet_to_kokoro_ipa,
+    discover_onnx_models,
+    encode_phonemes_to_ids,
+    pinyin_to_kokoro_ipa,
+    text_to_ipa,
+)
 
 
 class TestVoDspAndCli(unittest.TestCase):
@@ -248,6 +258,7 @@ class TestVoDspAndCli(unittest.TestCase):
                 chunk_mb=0.05,
                 keep_unsplit=False,
                 skip_smoke_test=True,
+                skip_dictionaries=True,
                 local_source_dir=src_dir,
             )
             self.assertGreaterEqual(summary["chunksPerFile"]["kokoro-v1.0.int8.onnx"], 2)
@@ -329,6 +340,183 @@ class TestVoDspAndCli(unittest.TestCase):
                 self.assertAlmostEqual(float(feed_input_ids["style"][0, 0]), 0.75, places=5)
             except ImportError:
                 pass
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_trim_chunk_silence_removes_excess_edges(self) -> None:
+        sr = 24000
+        # 0.45s leading silence + 0.50s speech tone + 0.55s trailing silence = 1.50s
+        lead = [0.0] * int(sr * 0.45)
+        body = [0.35 * math.sin(2.0 * math.pi * 320.0 * i / sr) for i in range(int(sr * 0.50))]
+        tail = [0.0] * int(sr * 0.55)
+        trimmed = trim_chunk_silence(lead + body + tail, sr, max_edge_silence_ms=150)
+        trimmed_sec = len(trimmed) / float(sr)
+        # Should drop ~0.9s of excess silence and keep ~0.58s (body + short lead/tail cushions)
+        self.assertGreater(trimmed_sec, 0.50)
+        self.assertLess(trimmed_sec, 0.72)
+
+        # Short edges (<= 150 ms) must stay intact
+        short_clip = [0.0] * int(sr * 0.08) + body + [0.0] * int(sr * 0.08)
+        untouched = trim_chunk_silence(short_clip, sr, max_edge_silence_ms=150)
+        self.assertEqual(len(untouched), len(short_clip))
+
+    def test_dictionary_g2p_stress_marks_and_fp16_priority(self) -> None:
+        from prepare_onnx_models import build_cmudict_ipa_gz, build_zh_pinyin_ipa_gz, prepare_onnx_models
+
+        # Verify ARPAbet -> stressed Kokoro IPA
+        self.assertEqual(arpabet_to_kokoro_ipa("IH0 M AE1 JH AH0 N"), "ɪmˈæʤən")
+        self.assertEqual(arpabet_to_kokoro_ipa("K AH0 M P L IY1 T L IY0"), "kəmplˈitli")
+        self.assertEqual(arpabet_to_kokoro_ipa("F OW1 L D ER0"), "fˈoʊldɚ")
+        self.assertIn("ˈ", arpabet_to_kokoro_ipa("IH0 M AE1 JH AH0 N"))
+        self.assertIn("ˌ", arpabet_to_kokoro_ipa("D AA2 K Y AH0 M EH1 N T ER0 IY0"))
+
+        # Verify Mandarin Pinyin -> Kokoro IPA
+        self.assertEqual(pinyin_to_kokoro_ipa("zhōng"), "ʈʂʊŋ")
+        self.assertEqual(pinyin_to_kokoro_ipa("hǎo"), "xao")
+
+        tmp = Path(tempfile.mkdtemp(prefix="aveslution_g2p_fp16_"))
+        try:
+            src_dir = tmp / "src"
+            models_dir = tmp / "models"
+            src_dir.mkdir()
+            (src_dir / "kokoro-v1.0.fp16.onnx").write_bytes(b"F16" * 40_000)
+            (src_dir / "voices-v1.0.bin").write_bytes(b"V10" * 20_000)
+            (src_dir / "cmudict.dict").write_text(
+                "imagine IH0 M AE1 JH AH0 N\n"
+                "completely K AH0 M P L IY1 T L IY0\n"
+                "folder F OW1 L D ER0\n"
+                "quantum K W AA1 N T AH0 M\n",
+                encoding="utf-8",
+            )
+            (src_dir / "pinyin.txt").write_text(
+                "U+9F99: lóng # 龙\nU+51E4: fèng # 凤\n",
+                encoding="utf-8",
+            )
+
+            summary = prepare_onnx_models(
+                models_dir=models_dir,
+                variant="fp16",
+                chunk_mb=0.05,
+                keep_unsplit=True,
+                skip_smoke_test=True,
+                local_source_dir=src_dir,
+            )
+            self.assertEqual(summary["g2pDictionaries"]["cmudict"], 4)
+            self.assertEqual(summary["g2pDictionaries"]["zhPinyin"], 2)
+            self.assertTrue((models_dir / "cmudict_ipa.json.gz").is_file())
+            self.assertTrue((models_dir / "zh_pinyin_ipa.json.gz").is_file())
+
+            ipa_en = text_to_ipa("Imagine a completely quantum folder.", "en", models_dir=models_dir)
+            self.assertIn("ɪmˈæʤən", ipa_en)
+            self.assertIn("kəmplˈitli", ipa_en)
+            self.assertIn("kwˈɑntəm", ipa_en)
+            self.assertIn("fˈoʊldɚ", ipa_en)
+
+            ipa_zh = text_to_ipa("龙凤", "zh", models_dir=models_dir)
+            self.assertIn("lʊŋ", ipa_zh)
+            self.assertIn("fəŋ", ipa_zh)
+
+            # Verify FP16 takes priority over INT8 when both exist
+            (models_dir / "kokoro-v1.0.int8.onnx").write_bytes(b"I8" * 10_000)
+            info = discover_onnx_models(models_dir)
+            self.assertEqual(info["modelType"], "kokoro")
+            self.assertTrue(info["modelPath"].endswith("kokoro-v1.0.fp16.onnx"))
+            self.assertTrue(info["g2pDictionaries"]["cmudict"])
+            self.assertTrue(info["g2pDictionaries"]["zhPinyin"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_tier1_ingest_mode_and_mp3_only_drive_pack(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="aveslution_ingest_"))
+        try:
+            sr = 24000
+            takes_dir = tmp / "takes"
+            takes_dir.mkdir()
+
+            # Turn 1 WAV with excess 0.5s leading/trailing silence (tests silence trim too)
+            t1_samples = (
+                [0.0] * int(sr * 0.5)
+                + [0.3 * math.sin(2.0 * math.pi * 260.0 * i / sr) for i in range(int(sr * 0.7))]
+                + [0.0] * int(sr * 0.5)
+            )
+            turn1_wav = takes_dir / "turn_01.wav"
+            write_wav_mono_16bit(turn1_wav, t1_samples, sr)
+
+            # Turn 2 MP3 (if ffmpeg available) or WAV
+            t2_samples = [0.3 * math.sin(2.0 * math.pi * 390.0 * i / sr) for i in range(int(sr * 0.6))]
+            turn2_wav = takes_dir / "turn_02_src.wav"
+            write_wav_mono_16bit(turn2_wav, t2_samples, sr)
+            if shutil.which("ffmpeg"):
+                turn2_audio = takes_dir / "turn_02.mp3"
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-v", "error", "-i", str(turn2_wav),
+                        "-codec:a", "libmp3lame", "-b:a", "192k", str(turn2_audio),
+                    ],
+                    check=True,
+                )
+                turn2_wav.unlink()
+            else:
+                turn2_audio = takes_dir / "turn_02.wav"
+                turn2_wav.rename(turn2_audio)
+
+            job_file = tmp / "ingest_job.json"
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "jobId": "tier1-ingest-01",
+                        "title": "Tier 1 Studio Ingest Episode",
+                        "language": "en",
+                        "targetLufs": -16,
+                        "turns": [
+                            {
+                                "speaker": "Quentin",
+                                "voiceName": "OfflineQuentin",
+                                "text": "[thoughtful] Welcome to Tier One studio ingest.",
+                                "pauseAfterMs": 260,
+                            },
+                            {
+                                "speaker": "Clara",
+                                "voiceName": "OfflineFemale",
+                                "text": "Broadcast mastering and acoustic subtitles run automatically.",
+                                "pauseAfterMs": 200,
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            out_dir = tmp / "out"
+            manifest = run_vo_pipeline(
+                input_path=job_file,
+                ingest_dir=takes_dir,
+                out_dir=out_dir,
+                engine="auto",  # Must auto-select Tier 1 Primary 'ingest'
+                pack_zip=True,
+                pack_mp3_only=True,
+            )
+
+            self.assertEqual(manifest["version"], "1.1.2")
+            self.assertEqual(manifest["engineUsed"], "ingest")
+            self.assertEqual(manifest["engineTier"], "tier1-primary")
+            self.assertEqual(manifest["mastering"]["masteringPreset"], "studio")
+            self.assertEqual(len(manifest["cues"]), 2)
+            # Excess 1.0s of silence on turn 1 must be trimmed away
+            seg1_samples, seg1_sr = read_wav_mono_f32(out_dir / "seg_01.wav")
+            self.assertLess(len(seg1_samples) / float(seg1_sr), 1.0)
+
+            zip_path = out_dir / "vo_result_pack.zip"
+            self.assertTrue(zip_path.is_file())
+            self.assertLess(zip_path.stat().st_size, 10 * 1024 * 1024)
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = zf.namelist()
+                self.assertIn("master_vo.srt", names)
+                self.assertIn("cues.json", names)
+                if shutil.which("ffmpeg"):
+                    self.assertIn("master_vo.mp3", names)
+                    self.assertNotIn("master_vo.wav", names)
+                    self.assertEqual(manifest["files"]["resultPackMode"], "mp3-only")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

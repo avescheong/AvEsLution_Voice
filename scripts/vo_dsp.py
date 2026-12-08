@@ -213,6 +213,7 @@ class DialogueTurn:
     pause_after_ms: int = 320
     ref_wav: Optional[str] = None
     ref_text: Optional[str] = None
+    audio_file: Optional[str] = None
 
 
 def resolve_voice_alias(name: str, fallback: str = "OfflineQuentin") -> str:
@@ -397,6 +398,18 @@ def build_prosody_chunks(
     return chunks
 
 
+def extract_turn_tag_pause_ms(raw_text: str) -> int:
+    """Returns the strongest pause duration (ms) requested by any expression tag in a turn."""
+    best = 0
+    for tok in tokenize_script_with_tags(raw_text):
+        if tok.get("type") != "tag":
+            continue
+        tag_def = lookup_expression_tag(str(tok.get("tagId", "")))
+        if tag_def and tag_def.get("pauseMs"):
+            best = max(best, int(tag_def["pauseMs"]))
+    return best
+
+
 # --- Pure-Python + Optional NumPy WAV I/O & Acoustic Analysis ---
 
 
@@ -477,6 +490,122 @@ def apply_edge_fade(samples: List[float], sample_rate: int, fade_in_ms: int = 10
         gain = 0.5 * (1.0 - math.cos(math.pi * i / max(1, fo)))
         out[n - 1 - i] *= gain
     return out
+
+
+def trim_chunk_silence(
+    samples: Sequence[float],
+    sample_rate: int,
+    max_edge_silence_ms: int = 150,
+    keep_lead_ms: int = 35,
+    keep_tail_ms: int = 45,
+    frame_ms: int = 10,
+    threshold_db: float = -38.0,
+) -> List[float]:
+    """
+    Trims excessive leading or trailing silence (> max_edge_silence_ms) from a
+    synthesized or ingested chunk before explicit pauseAfterMs is inserted, so
+    inter-sentence pacing stays tight instead of drifting past 1.2-1.4s.
+    """
+    total = len(samples)
+    if total == 0 or sample_rate <= 0:
+        return list(samples)
+
+    frame_len = max(1, int(sample_rate * frame_ms / 1000))
+    n_frames = total // frame_len
+    if n_frames <= 1:
+        return list(samples)
+
+    first_active: Optional[int] = None
+    last_active: Optional[int] = None
+
+    if _np is not None:
+        arr = _np.asarray(samples, dtype=_np.float32)
+        peak = float(_np.max(_np.abs(arr))) if arr.size else 0.0
+        if peak < 1e-5:
+            return list(samples)
+        rms_thresh = max(1e-4, peak * (10.0 ** (threshold_db / 20.0)))
+        reshaped = arr[: n_frames * frame_len].reshape(n_frames, frame_len)
+        rms = _np.sqrt(_np.mean(reshaped * reshaped, axis=1))
+        active = _np.where(rms >= rms_thresh)[0]
+        if active.size == 0:
+            return list(samples)
+        first_active = int(active[0])
+        last_active = int(active[-1])
+    else:
+        peak = max((abs(s) for s in samples), default=0.0)
+        if peak < 1e-5:
+            return list(samples)
+        rms_thresh = max(1e-4, peak * (10.0 ** (threshold_db / 20.0)))
+        for idx in range(n_frames):
+            start = idx * frame_len
+            end = start + frame_len
+            sq_sum = 0.0
+            for s in samples[start:end]:
+                sq_sum += s * s
+            if math.sqrt(sq_sum / frame_len) >= rms_thresh:
+                if first_active is None:
+                    first_active = idx
+                last_active = idx
+        if first_active is None or last_active is None:
+            return list(samples)
+
+    speech_start = first_active * frame_len
+    speech_end = min(total, (last_active + 1) * frame_len)
+
+    max_edge_samples = int(round(sample_rate * max_edge_silence_ms / 1000.0))
+    keep_lead_samples = int(round(sample_rate * keep_lead_ms / 1000.0))
+    keep_tail_samples = int(round(sample_rate * keep_tail_ms / 1000.0))
+
+    start_idx = 0
+    if speech_start > max_edge_samples:
+        start_idx = max(0, speech_start - keep_lead_samples)
+
+    end_idx = total
+    trailing_silence = total - speech_end
+    if trailing_silence > max_edge_samples:
+        end_idx = min(total, speech_end + keep_tail_samples)
+
+    if end_idx <= start_idx:
+        return list(samples)
+    return list(samples[start_idx:end_idx])
+
+
+def decode_audio_to_24k_mono_wav(
+    in_audio: Path,
+    out_wav: Path,
+    sample_rate: int = TARGET_SAMPLE_RATE,
+) -> Path:
+    """Decodes WAV/MP3/M4A/OGG/FLAC studio takes to 24 kHz 16-bit mono PCM WAV."""
+    if not in_audio.is_file():
+        raise FileNotFoundError(f"Ingest audio file not found: {in_audio}")
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        subprocess.run(
+            [
+                ffmpeg,
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(in_audio),
+                "-ac",
+                "1",
+                "-ar",
+                str(sample_rate),
+                "-sample_fmt",
+                "s16",
+                str(out_wav),
+            ],
+            check=True,
+        )
+        return out_wav
+
+    if in_audio.suffix.lower() == ".wav":
+        samples, sr = read_wav_mono_f32(in_audio)
+        write_wav_mono_16bit(out_wav, samples, sr)
+        return out_wav
+    raise RuntimeError(f"FFmpeg is required to decode non-WAV ingest audio: {in_audio.name}")
 
 
 def detect_speech_bounds(

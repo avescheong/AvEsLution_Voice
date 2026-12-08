@@ -630,7 +630,7 @@ export function SettingsView({
               <input
                 ref={driveImportInputRef}
                 type="file"
-                accept=".zip,.json,.wav,application/zip,application/json,audio/wav"
+                accept=".zip,.json,.wav,.mp3,application/zip,application/json,audio/wav,audio/mpeg"
                 className="hidden"
                 onChange={(e) => {
                   void handleImportDrivePack(e.target.files?.[0]);
