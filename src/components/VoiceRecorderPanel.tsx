@@ -80,6 +80,17 @@ export function VoiceRecorderPanel({
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
       stopMeter();
       previewAudioRef.current?.pause();
+      const rec = mediaRecorderRef.current;
+      if (rec) {
+        rec.onstop = null;
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {
+            // Ignore stop errors
+          }
+        }
+      }
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);

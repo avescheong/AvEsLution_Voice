@@ -45,6 +45,29 @@ export interface OfflineVoicesManifest {
   packs: OfflinePackSummary[];
 }
 
+let embeddedPackAssetResolver: ((routePath: string) => Buffer | null) | null = null;
+
+export function registerOfflinePackEmbeddedAssetResolver(
+  resolver: (routePath: string) => Buffer | null
+): void {
+  embeddedPackAssetResolver = resolver;
+}
+
+function readStyleClipBytes(rootDir: string, clipUrl: string, filename: string): {
+  data: Buffer;
+  mtime?: Date;
+} | null {
+  const absPath = path.join(rootDir, 'public', 'offline-voices', filename);
+  if (fs.existsSync(absPath)) {
+    return { data: fs.readFileSync(absPath), mtime: fs.statSync(absPath).mtime };
+  }
+  const embedded = embeddedPackAssetResolver?.(clipUrl) ?? null;
+  if (embedded && embedded.byteLength > 0) {
+    return { data: embedded };
+  }
+  return null;
+}
+
 function resolveProjectRoot(): string {
   const candidates = [
     process.cwd(),
@@ -71,9 +94,9 @@ function collectStyleClips(
   const results: OfflinePackFileEntry[] = [];
   for (const clip of clips) {
     const filename = path.basename(clip.url);
-    const absPath = path.join(rootDir, 'public', 'offline-voices', filename);
-    if (!fs.existsSync(absPath)) continue;
-    const data = fs.readFileSync(absPath);
+    const loaded = readStyleClipBytes(rootDir, clip.url, filename);
+    if (!loaded) continue;
+    const data = loaded.data;
     results.push({
       filename,
       repoPath: `public/offline-voices/${filename}`,
@@ -254,14 +277,23 @@ export function buildOfflineVoicePackZip(
   for (const pack of selectedPacks) {
     for (const file of pack.files) {
       const absPath = path.join(rootDir, file.repoPath);
-      if (!fs.existsSync(absPath)) continue;
-      const raw = fs.readFileSync(absPath);
-      const stat = fs.statSync(absPath);
-      entries.push({
-        path: file.repoPath,
-        data: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
-        mtime: stat.mtime,
-      });
+      if (fs.existsSync(absPath)) {
+        const raw = fs.readFileSync(absPath);
+        const stat = fs.statSync(absPath);
+        entries.push({
+          path: file.repoPath,
+          data: new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength),
+          mtime: stat.mtime,
+        });
+      } else if (file.publicUrl) {
+        const embedded = embeddedPackAssetResolver?.(file.publicUrl) ?? null;
+        if (embedded && embedded.byteLength > 0) {
+          entries.push({
+            path: file.repoPath,
+            data: new Uint8Array(embedded.buffer, embedded.byteOffset, embedded.byteLength),
+          });
+        }
+      }
     }
   }
 

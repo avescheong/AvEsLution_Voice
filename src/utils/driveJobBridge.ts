@@ -1,11 +1,13 @@
-import type {
-  ExportFormat,
-  LanguageCode,
-  MasteringPresetId,
-  NarratorStyleId,
-  ProjectWithAudio,
-  SpeakerSegment,
-  VoiceName,
+import {
+  NARRATOR_STYLES,
+  VOICE_PROFILES,
+  type ExportFormat,
+  type LanguageCode,
+  type MasteringPresetId,
+  type NarratorStyleId,
+  type ProjectWithAudio,
+  type SpeakerSegment,
+  type VoiceName,
 } from '../types/audio';
 import {
   base64ToUint8Array,
@@ -170,13 +172,20 @@ function buildProjectFromResultAudio(params: {
       ? speakerSegments.map((c) => c.text).filter(Boolean).join('\n')
       : params.fallbackTitle;
 
+  const validVoice = VOICE_PROFILES.some((v) => v.id === meta.voiceName)
+    ? (meta.voiceName as VoiceName)
+    : 'OfflineQuentin';
+  const validStyle = NARRATOR_STYLES.some((s) => s.id === meta.styleId)
+    ? (meta.styleId as NarratorStyleId)
+    : 'documentary';
+
   const project: ProjectWithAudio = {
     id: `drive-${now}-${Math.random().toString(36).slice(2, 6)}`,
     title: meta.title?.trim() || params.fallbackTitle,
     text: fullText,
     language: meta.language === 'zh' ? 'zh' : 'en',
-    voiceName: (meta.voiceName as VoiceName) || 'OfflineQuentin',
-    styleId: meta.styleId || 'documentary',
+    voiceName: validVoice,
+    styleId: validStyle,
     speed: 1.0,
     pitchSemitones: 0,
     preferredFormat: params.preferredFormat,
@@ -335,9 +344,20 @@ export async function parseImportedDriveArtifact(
 
   // 3. JSON (`vo_job.json` or `cues.json`)
   const text = new TextDecoder().decode(bytes);
-  const parsed = JSON.parse(text) as Partial<VoJobManifest> & Partial<VoResultCuesManifest> & {
-    turns?: Array<{ speaker?: string; text?: string }>;
-  };
+  let parsed: Partial<VoJobManifest> &
+    Partial<VoResultCuesManifest> & {
+      turns?: Array<{ speaker?: string; text?: string }>;
+    };
+  try {
+    parsed = JSON.parse(text) as Partial<VoJobManifest> &
+      Partial<VoResultCuesManifest> & {
+        turns?: Array<{ speaker?: string; text?: string }>;
+      };
+  } catch {
+    throw new Error(
+      'Invalid or unsupported file format. Import a vo_result_pack.zip, master_vo.wav/mp3, or valid vo_job.json.'
+    );
+  }
 
   if (typeof parsed.audioBase64 === 'string' && parsed.audioBase64.length > 64) {
     const wavBytes = base64ToUint8Array(parsed.audioBase64);

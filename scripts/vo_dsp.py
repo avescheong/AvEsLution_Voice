@@ -164,7 +164,7 @@ def auto_tag_script_offline(
         "commercial": "[smiling]",
     }.get(style_id, "[warm]")
 
-    sentences = [s.strip() for s in re.split(r"(?<=[。！？!?.])\s+", clean) if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[。！？])\s*|(?<=[!?.])\s+", clean) if s.strip()]
     if not sentences:
         return clean
 
@@ -581,6 +581,8 @@ def decode_audio_to_24k_mono_wav(
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
+        same_path = in_audio.resolve() == out_wav.resolve()
+        target_wav = out_wav.with_suffix(".tmp_decode.wav") if same_path else out_wav
         subprocess.run(
             [
                 ffmpeg,
@@ -595,10 +597,12 @@ def decode_audio_to_24k_mono_wav(
                 str(sample_rate),
                 "-sample_fmt",
                 "s16",
-                str(out_wav),
+                str(target_wav),
             ],
             check=True,
         )
+        if same_path:
+            shutil.move(str(target_wav), str(out_wav))
         return out_wav
 
     if in_audio.suffix.lower() == ".wav":

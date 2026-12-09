@@ -35,13 +35,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 import zipfile
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
@@ -187,10 +189,27 @@ class F5WorkerClient:
     def __init__(self, paths: Dict[str, Path]) -> None:
         self.paths = paths
         self._proc: Optional[subprocess.Popen[str]] = None
+        self._stderr_tail: Deque[str] = deque(maxlen=40)
+        self._stderr_thread: Optional[threading.Thread] = None
+
+    def _drain_stderr(self, pipe: Any) -> None:
+        try:
+            for line in pipe:
+                text = line.strip()
+                if text:
+                    self._stderr_tail.append(text)
+        except Exception:
+            pass
+
+    def _stderr_summary(self) -> str:
+        if not self._stderr_tail:
+            return ""
+        return " | stderr: " + " ; ".join(list(self._stderr_tail)[-4:])
 
     def start(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
             return
+        self._stderr_tail.clear()
         env = dict(os.environ)
         env["HF_HOME"] = str(self.paths["hf_cache"])
         env["HF_HUB_OFFLINE"] = "1"
@@ -205,13 +224,20 @@ class F5WorkerClient:
             encoding="utf-8",
             env=env,
         )
+        if self._proc.stderr is not None:
+            self._stderr_thread = threading.Thread(
+                target=self._drain_stderr,
+                args=(self._proc.stderr,),
+                daemon=True,
+            )
+            self._stderr_thread.start()
         assert self._proc.stdout is not None
         ready_line = self._proc.stdout.readline().strip()
         if not ready_line:
-            raise RuntimeError("F5-TTS worker exited before ready.")
+            raise RuntimeError(f"F5-TTS worker exited before ready.{self._stderr_summary()}")
         msg = json.loads(ready_line)
         if msg.get("event") != "ready":
-            raise RuntimeError(msg.get("error") or "F5-TTS worker failed to start.")
+            raise RuntimeError(msg.get("error") or f"F5-TTS worker failed to start.{self._stderr_summary()}")
 
     def infer(
         self,
@@ -237,10 +263,10 @@ class F5WorkerClient:
         self._proc.stdin.flush()
         resp_line = self._proc.stdout.readline().strip()
         if not resp_line:
-            raise RuntimeError("F5-TTS worker closed unexpectedly.")
+            raise RuntimeError(f"F5-TTS worker closed unexpectedly.{self._stderr_summary()}")
         resp = json.loads(resp_line)
         if not resp.get("ok"):
-            raise RuntimeError(resp.get("error") or "F5-TTS inference failed.")
+            raise RuntimeError(resp.get("error") or f"F5-TTS inference failed.{self._stderr_summary()}")
 
     def close(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
@@ -606,7 +632,9 @@ def run_vo_pipeline(
         cursor_sec = 0.0
         multi_speaker = len({t.speaker_label for t in job["turns"]}) > 1
 
-        for turn in job["turns"]:
+        total_turns = len(job["turns"])
+        for turn_idx, turn in enumerate(job["turns"]):
+            is_last_turn = turn_idx == total_turns - 1
             if selected_engine == "ingest":
                 seg_index += 1
                 assert turn.audio_file is not None
@@ -660,12 +688,13 @@ def run_vo_pipeline(
                 merged_samples.extend(seg_samples)
                 cursor_sec += seg_dur
 
-                tag_pause_ms = extract_turn_tag_pause_ms(turn.text)
-                pause_ms = max(turn.pause_after_ms, tag_pause_ms)
-                if pause_ms > 0:
-                    gap_len = int(round(TARGET_SAMPLE_RATE * pause_ms / 1000.0))
-                    merged_samples.extend([0.0] * gap_len)
-                    cursor_sec += gap_len / float(TARGET_SAMPLE_RATE)
+                if not is_last_turn:
+                    tag_pause_ms = extract_turn_tag_pause_ms(turn.text)
+                    pause_ms = max(turn.pause_after_ms, tag_pause_ms)
+                    if pause_ms > 0:
+                        gap_len = int(round(TARGET_SAMPLE_RATE * pause_ms / 1000.0))
+                        merged_samples.extend([0.0] * gap_len)
+                        cursor_sec += gap_len / float(TARGET_SAMPLE_RATE)
                 continue
 
             turn_text = turn.text
@@ -784,9 +813,13 @@ def run_vo_pipeline(
                 merged_samples.extend(seg_samples)
                 cursor_sec += seg_dur
 
-                # Pause between chunks / speaker turns
+                # Pause between chunks / speaker turns (skip dead silence after very last turn)
                 is_last_chunk_of_turn = c_idx == len(chunks) - 1
-                pause_ms = turn.pause_after_ms if is_last_chunk_of_turn else chunk.pause_after_ms
+                pause_ms = (
+                    0
+                    if (is_last_chunk_of_turn and is_last_turn)
+                    else (turn.pause_after_ms if is_last_chunk_of_turn else chunk.pause_after_ms)
+                )
                 if pause_ms > 0:
                     gap_len = int(round(TARGET_SAMPLE_RATE * pause_ms / 1000.0))
                     merged_samples.extend([0.0] * gap_len)

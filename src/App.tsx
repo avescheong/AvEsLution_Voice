@@ -679,8 +679,11 @@ export default function App() {
         }
       }
 
-      // Cloned voice offline fallback when no API key is present
-      if (activeClone && !hasApiKey) {
+      // Cloned voice offline fallback when neither Gemini API key nor local neural F5-TTS is available
+      const canZeroShotCloneOfflineEarly = Boolean(
+        activeClone && activeClone.referenceWavBytes.byteLength > 44 && hasOfflineNeuralEngine
+      );
+      if (activeClone && !hasApiKey && !canZeroShotCloneOfflineEarly) {
         const stats = analyzeScript(trimmed, language, speed);
         const estDur = Math.max(2, stats.estimatedDurationSec);
         const placeholder = generateSeedDemoWav(language === 'zh' ? 'zh-story' : 'en-doc');
@@ -761,7 +764,7 @@ export default function App() {
         title: computedTitle,
         text: trimmed,
         language,
-        voiceName,
+        voiceName: targetVoiceName,
         styleId,
         customNote: customNote.trim() || undefined,
         speed,
@@ -941,19 +944,29 @@ export default function App() {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const result = await parseImportedDriveArtifact(bytes, file.name, preferredFormat);
     if (result.kind === 'project') {
+      if (activeProjectId) {
+        setCompareCandidateId(activeProjectId);
+      }
       await saveProject(result.project);
       setProjects((prev) => [result.project, ...prev]);
       setActiveProjectId(result.project.id);
+      setActiveClonedVoiceId(null);
       setTitle(result.project.title);
       setText(result.project.text);
       setLanguage(result.project.language);
       setVoiceName(result.project.voiceName);
       setStyleId(result.project.styleId);
+      setSpeed(1.0);
+      setPitchSemitones(0);
+      if (!isBundledOfflineVoice(result.project.voiceName)) {
+        setGenerationMode('online');
+      }
       handleSelectTab('studio');
       const engineLabel = result.engineUsed ? ` (${result.engineUsed})` : '';
       return `Imported "${result.project.title}"${engineLabel} · ${result.cueCount} aligned cue${result.cueCount === 1 ? '' : 's'}.`;
     }
 
+    setActiveClonedVoiceId(null);
     setTitle(result.job.title);
     setText(result.job.script);
     setLanguage(result.job.language);
@@ -962,6 +975,9 @@ export default function App() {
     setSpeed(result.job.speed);
     setPitchSemitones(result.job.pitchSemitones);
     setMasteringPreset(result.job.masteringPreset);
+    if (!isBundledOfflineVoice(result.job.voiceName)) {
+      setGenerationMode('online');
+    }
     handleSelectTab('studio');
     return `Loaded VO job "${result.job.title}" into Studio.`;
   };
@@ -1080,7 +1096,7 @@ export default function App() {
                   className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-900 hover:bg-amber-950 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Download Full App (.exe)</span>
+                  <span>Download Desktop App</span>
                 </a>
                 <button
                   type="button"

@@ -83,11 +83,18 @@ export function decodeWav(bytes: Uint8Array): DecodedWav {
       break;
     }
 
-    offset = chunkBodyStart + chunkSize + (chunkSize % 2);
+    const nextOffset = chunkBodyStart + chunkSize + (chunkSize % 2);
+    if (nextOffset <= offset) {
+      throw new Error('Invalid WAV file: malformed chunk size.');
+    }
+    offset = nextOffset;
   }
 
   if (dataOffset < 0 || dataSize <= 0) {
     throw new Error('Invalid WAV file: missing PCM data chunk.');
+  }
+  if (channels <= 0 || sampleRate <= 0 || bitsPerSample <= 0 || bitsPerSample % 8 !== 0) {
+    throw new Error('Invalid WAV file: unsupported PCM header.');
   }
 
   const bytesPerSample = Math.max(1, bitsPerSample / 8);
@@ -98,14 +105,24 @@ export function decodeWav(bytes: Uint8Array): DecodedWav {
     let sum = 0;
     for (let ch = 0; ch < channels; ch++) {
       const pos = dataOffset + (frame * channels + ch) * bytesPerSample;
+      if (pos + bytesPerSample > bytes.byteLength) break;
       if (audioFormat === 3 && bitsPerSample === 32) {
         sum += view.getFloat32(pos, true);
+      } else if (bitsPerSample === 32) {
+        sum += view.getInt32(pos, true) / 2147483648;
+      } else if (bitsPerSample === 24) {
+        const b0 = view.getUint8(pos);
+        const b1 = view.getUint8(pos + 1);
+        const b2 = view.getUint8(pos + 2);
+        let val = b0 | (b1 << 8) | (b2 << 16);
+        if (val & 0x800000) val |= ~0xffffff;
+        sum += val / 8388608;
       } else if (bitsPerSample === 16) {
         sum += view.getInt16(pos, true) / 32768;
       } else if (bitsPerSample === 8) {
         sum += (view.getUint8(pos) - 128) / 128;
       } else {
-        sum += view.getInt16(pos, true) / 32768;
+        throw new Error(`Unsupported WAV bit depth: ${bitsPerSample}-bit.`);
       }
     }
     samples[frame] = Math.max(-1, Math.min(1, sum / channels));

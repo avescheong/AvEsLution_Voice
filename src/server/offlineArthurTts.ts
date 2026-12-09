@@ -138,7 +138,12 @@ const FALLBACK_WORKER_PY_SOURCE = [
   '    try:',
   '        import torch',
   '        from f5_tts.api import F5TTS',
-  '        device = "cuda" if torch.cuda.is_available() else "cpu"',
+  '        if torch.cuda.is_available():',
+  '            device = "cuda"',
+  '        elif getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():',
+  '            device = "mps"',
+  '        else:',
+  '            device = "cpu"',
   '        with contextlib.redirect_stdout(sys.stderr):',
   '            model = F5TTS(model="F5TTS_v1_Base", device=device)',
   '        json_out.write(json.dumps({"event": "ready", "device": str(model.device)}) + "\\n")',
@@ -205,7 +210,9 @@ function ensureFallbackWorkerScript(engineDir: string): string | undefined {
     try {
       const parent = path.dirname(target);
       if (!fs.existsSync(parent)) continue;
-      if (!isNonEmptyFile(target)) {
+      const needsWrite =
+        !isNonEmptyFile(target) || fs.readFileSync(target, 'utf8') !== FALLBACK_WORKER_PY_SOURCE;
+      if (needsWrite) {
         fs.writeFileSync(target, FALLBACK_WORKER_PY_SOURCE, 'utf8');
       }
       if (isNonEmptyFile(target)) return target;
@@ -738,6 +745,7 @@ class ArthurWorkerSession {
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
           this.pending.delete(id);
+          this.shutdown();
           reject(new Error('Offline voice synthesis timed out.'));
         }, 120_000);
 

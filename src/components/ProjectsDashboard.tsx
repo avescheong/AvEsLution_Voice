@@ -16,11 +16,16 @@ import {
 import {
   formatVoiceDisplayName,
   getNarratorStyle,
+  getVoiceProfile,
   type ExportFormat,
   type LanguageCode,
   type ProjectSource,
   type ProjectWithAudio,
 } from '../types/audio';
+import {
+  speakOfflineScript,
+  type OfflineSpeechRunHandle,
+} from '../utils/offlineTts';
 import {
   buildExportBlob,
   exportSrtSubtitles,
@@ -107,9 +112,20 @@ export function ProjectsDashboard({
     [projects, filters]
   );
 
+  const offlineSpeechRef = useRef<OfflineSpeechRunHandle | null>(null);
+
+  useEffect(() => {
+    return () => {
+      offlineSpeechRef.current?.stop();
+      offlineSpeechRef.current = null;
+    };
+  }, []);
+
   const handleTogglePlay = async (project: ProjectWithAudio) => {
     if (playingId === project.id) {
       audioRef.current?.pause();
+      offlineSpeechRef.current?.stop();
+      offlineSpeechRef.current = null;
       setPlayingId(null);
       return;
     }
@@ -117,9 +133,40 @@ export function ProjectsDashboard({
     if (audioRef.current) {
       audioRef.current.pause();
     }
+    offlineSpeechRef.current?.stop();
+    offlineSpeechRef.current = null;
     if (activeUrlRef.current) {
       URL.revokeObjectURL(activeUrlRef.current);
       activeUrlRef.current = null;
+    }
+
+    if (project.offlineSpeechOnly) {
+      setPlaybackTime(0);
+      setPlaybackDuration(Math.max(1, project.durationSec));
+      setPlayingId(project.id);
+      offlineSpeechRef.current = speakOfflineScript({
+        text: project.text,
+        language: project.language,
+        styleId: project.styleId,
+        speed: project.speed,
+        pitchSemitones: project.pitchSemitones,
+        gender: getVoiceProfile(project.voiceName).gender,
+        onSegmentStart: (idx, total) => {
+          const ratio = total > 0 ? idx / total : 0;
+          setPlaybackTime(Number((ratio * Math.max(1, project.durationSec)).toFixed(2)));
+        },
+        onComplete: () => {
+          setPlayingId(null);
+          setPlaybackTime(0);
+          offlineSpeechRef.current = null;
+        },
+        onError: (msg) => {
+          setPlayingId(null);
+          setStatusMessage(msg);
+          offlineSpeechRef.current = null;
+        },
+      });
+      return;
     }
 
     try {
@@ -159,6 +206,12 @@ export function ProjectsDashboard({
   };
 
   const handleQuickExport = (project: ProjectWithAudio, format: ExportFormat) => {
+    if (project.offlineSpeechOnly) {
+      setStatusMessage(
+        'Browser-speech preview clips cannot export audio files directly. Install the local neural engine or add a Gemini API key in Settings.'
+      );
+      return;
+    }
     try {
       const { blob, filename } = buildExportBlob(project, format);
       triggerBrowserDownload(blob, filename);
@@ -624,9 +677,15 @@ export function ProjectsDashboard({
 
                       <button
                         type="button"
+                        disabled={Boolean(project.offlineSpeechOnly)}
+                        title={
+                          project.offlineSpeechOnly
+                            ? 'Browser-speech preview cannot export MP3 — synthesize with local F5-TTS or Gemini Cloud'
+                            : `Export ${project.title} as MP3`
+                        }
                         onClick={() => handleQuickExport(project, 'mp3')}
                         aria-label={`Export ${project.title} as MP3`}
-                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap ${
+                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                           preferredFormat === 'mp3'
                             ? 'bg-slate-900 text-white hover:bg-slate-800'
                             : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -638,9 +697,15 @@ export function ProjectsDashboard({
 
                       <button
                         type="button"
+                        disabled={Boolean(project.offlineSpeechOnly)}
+                        title={
+                          project.offlineSpeechOnly
+                            ? 'Browser-speech preview cannot export WAV — synthesize with local F5-TTS or Gemini Cloud'
+                            : `Export ${project.title} as WAV`
+                        }
                         onClick={() => handleQuickExport(project, 'wav')}
                         aria-label={`Export ${project.title} as WAV`}
-                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap ${
+                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-mono font-medium inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                           preferredFormat === 'wav'
                             ? 'bg-slate-900 text-white hover:bg-slate-800'
                             : 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'

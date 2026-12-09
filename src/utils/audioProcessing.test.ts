@@ -145,3 +145,47 @@ test('voiceCloner estimates fundamental pitch (F0 Hz) and classifies male barito
   assert.equal(femaleDna.genderEstimate, 'Female');
   assert.equal(femaleDna.registerLabel, 'Airy Soprano');
 });
+
+test('decodeWav decodes 24-bit signed little-endian PCM WAV files accurately', () => {
+  const sr = 24000;
+  const expected = [0.5, -0.5, 0.25, -0.75, 0.0];
+  const dataSize = expected.length * 3;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buf);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sr, true);
+  view.setUint32(28, sr * 3, true);
+  view.setUint16(32, 3, true);
+  view.setUint16(34, 24, true); // 24-bit
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  for (let i = 0; i < expected.length; i++) {
+    let val = Math.round(expected[i] * 8388607);
+    if (val < 0) val += 0x1000000;
+    const off = 44 + i * 3;
+    view.setUint8(off, val & 0xff);
+    view.setUint8(off + 1, (val >> 8) & 0xff);
+    view.setUint8(off + 2, (val >> 16) & 0xff);
+  }
+
+  const decoded = decodeWav(new Uint8Array(buf));
+  assert.equal(decoded.sampleRate, sr);
+  assert.equal(decoded.samples.length, expected.length);
+  for (let i = 0; i < expected.length; i++) {
+    assert.ok(
+      Math.abs(decoded.samples[i] - expected[i]) < 0.001,
+      `Sample ${i}: expected ${expected[i]}, got ${decoded.samples[i]}`
+    );
+  }
+});
+

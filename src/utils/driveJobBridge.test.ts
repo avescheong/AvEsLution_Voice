@@ -160,3 +160,32 @@ test('parseImportedDriveArtifact seamlessly decodes MP3-only vo_result_pack.zip 
     assert.ok(imported.project.durationSec > 0.9);
   }
 });
+
+test('parseImportedDriveArtifact rejects malformed files cleanly and sanitizes unknown voice/style IDs', async () => {
+  await assert.rejects(
+    () => parseImportedDriveArtifact(new TextEncoder().encode('{not valid json'), 'broken.json'),
+    /Invalid or unsupported file format/
+  );
+
+  const wavBytes = encodeWav(new Float32Array(12000), 24000);
+  const cuesJson = new TextEncoder().encode(
+    JSON.stringify({
+      title: 'Sanitized Voice Test',
+      voiceName: 'NonExistentVoice',
+      styleId: 'nonexistent-style',
+      language: 'en',
+      cues: [{ text: 'Hello.', startSec: 0, endSec: 0.5 }],
+    })
+  );
+  const zipBytes = buildZipArchive([
+    { path: 'master_vo.wav', data: wavBytes },
+    { path: 'cues.json', data: cuesJson },
+  ]);
+  const imported = await parseImportedDriveArtifact(zipBytes, 'vo_result_pack.zip');
+  assert.equal(imported.kind, 'project');
+  if (imported.kind === 'project') {
+    assert.equal(imported.project.voiceName, 'OfflineQuentin');
+    assert.equal(imported.project.styleId, 'documentary');
+  }
+});
+

@@ -385,6 +385,60 @@ def phonemize_word_en(word: str, en_dict: Optional[Mapping[str, str]] = None) ->
     return "".join(out)
 
 
+_EN_ONES = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+]
+_EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+_ZH_DIGITS = "零一二三四五六七八九"
+
+
+def _int_to_words_en(n: int) -> List[str]:
+    if n < 20:
+        return [_EN_ONES[n]]
+    if n < 100:
+        tens, rem = divmod(n, 10)
+        return [_EN_TENS[tens]] + ([_EN_ONES[rem]] if rem else [])
+    if n < 1000:
+        hundreds, rem = divmod(n, 100)
+        return [_EN_ONES[hundreds], "hundred"] + (_int_to_words_en(rem) if rem else [])
+    if n < 1_000_000:
+        thousands, rem = divmod(n, 1000)
+        return _int_to_words_en(thousands) + ["thousand"] + (_int_to_words_en(rem) if rem else [])
+    return [_EN_ONES[int(d)] for d in str(n)]
+
+
+def _number_to_words_en(num_str: str) -> List[str]:
+    if not num_str.isdigit():
+        return []
+    val = int(num_str)
+    # Speak 4-digit years like 1995 / 2026 naturally
+    if len(num_str) == 4 and 1900 <= val <= 2099:
+        hi, lo = divmod(val, 100)
+        if lo == 0:
+            return _int_to_words_en(hi) + ["hundred"]
+        if lo < 10:
+            return _int_to_words_en(hi) + ["oh", _EN_ONES[lo]]
+        return _int_to_words_en(hi) + _int_to_words_en(lo)
+    return _int_to_words_en(val)
+
+
+def _number_to_chars_zh(num_str: str) -> str:
+    if not num_str.isdigit():
+        return ""
+    val = int(num_str)
+    if len(num_str) == 4 and 1900 <= val <= 2099:
+        return "".join(_ZH_DIGITS[int(d)] for d in num_str)
+    if val < 10:
+        return _ZH_DIGITS[val]
+    if val < 20:
+        return "十" + ("" if val == 10 else _ZH_DIGITS[val % 10])
+    if val < 100:
+        tens, rem = divmod(val, 10)
+        return _ZH_DIGITS[tens] + "十" + (_ZH_DIGITS[rem] if rem else "")
+    return "".join(_ZH_DIGITS[int(d)] for d in num_str)
+
+
 def text_to_ipa(
     text: str,
     language: str = "en",
@@ -405,6 +459,13 @@ def text_to_ipa(
             out.append(zh_dict.get(tok) or ZH_COMMON_PHONEMES.get(tok, "a"))
         elif re.match(r"^[A-Za-z']+$", tok):
             out.append(phonemize_word_en(tok, en_dict=en_dict))
+        elif tok.isdigit():
+            if language == "zh":
+                for ch in _number_to_chars_zh(tok):
+                    out.append(zh_dict.get(ch) or ZH_COMMON_PHONEMES.get(ch, "a"))
+            else:
+                for w in _number_to_words_en(tok):
+                    out.append(phonemize_word_en(w, en_dict=en_dict))
         else:
             out.append(tok)
     return " ".join(out).strip()

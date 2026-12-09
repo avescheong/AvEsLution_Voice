@@ -21,6 +21,7 @@ import {
   type ProjectWithAudio,
   type VoiceName,
 } from '../types/audio';
+import { renderProcessedWav } from '../utils/audioExport';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 import { generateSpeechApi } from '../utils/studioApiClient';
 import {
@@ -130,7 +131,7 @@ export function EpisodeComposer({
     stitchRows.forEach((row, idx) => {
       const proj = projectMap.get(row.projectId);
       if (!proj) return;
-      total += proj.durationSec;
+      total += proj.durationSec / Math.max(0.5, proj.speed || 1);
       if (idx < stitchRows.length - 1) total += row.pauseAfterSec;
     });
     return total;
@@ -275,15 +276,25 @@ export function EpisodeComposer({
       const row = stitchRows[i];
       const proj = projectMap.get(row.projectId);
       if (!proj) continue;
+      if (proj.offlineSpeechOnly) {
+        setStitchError(
+          `"${proj.title}" is a browser-speech preview without WAV audio. Remove it or re-synthesize with local F5-TTS / Gemini Cloud before stitching.`
+        );
+        return;
+      }
       const speakerLabel =
         proj.source === 'recording'
           ? proj.title
           : formatVoiceDisplayName(proj.voiceName, proj.language);
+      const hasCustomDsp = Math.abs((proj.speed ?? 1) - 1) > 0.001 || (proj.pitchSemitones ?? 0) !== 0;
+      const clipWavBytes = hasCustomDsp
+        ? renderProcessedWav(proj.wavBytes, proj.speed, proj.pitchSemitones, 'raw').wavBytes
+        : proj.wavBytes;
       validClips.push({
         speaker: speakerLabel,
         voiceName: proj.voiceName,
         text: proj.text,
-        wavBytes: proj.wavBytes,
+        wavBytes: clipWavBytes,
         pauseAfterSec: i === stitchRows.length - 1 ? 0 : row.pauseAfterSec,
       });
     }

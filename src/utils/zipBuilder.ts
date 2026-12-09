@@ -165,6 +165,9 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
  * with path-traversal sanitization. Used by the Web UI to import `vo_result_pack.zip`.
  */
 export async function readZipArchive(zipBytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  if (zipBytes.byteLength < 22) {
+    throw new Error('Invalid ZIP file: archive is too short.');
+  }
   const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
   const decoder = new TextDecoder();
 
@@ -212,6 +215,9 @@ export async function readZipArchive(zipBytes: Uint8Array): Promise<Map<string, 
     const localNameLen = view.getUint16(localHeaderOffset + 26, true);
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart > zipBytes.byteLength || dataStart + compressedSize > zipBytes.byteLength) {
+      throw new Error(`Invalid ZIP file: truncated data for "${safeName}".`);
+    }
     const rawPayload = zipBytes.subarray(dataStart, dataStart + compressedSize);
 
     if (method === 0) {

@@ -520,6 +520,55 @@ class TestVoDspAndCli(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_bug_fixes_chinese_autotag_number_verbalization_and_no_final_trailing_silence(self) -> None:
+        # 1. Chinese auto-tagger splits sentences without ASCII spaces after 。！？
+        zh_script = "清晨的薄雾掠过古桥。你听见远处的钟声了吗？这真是令人难忘的时刻！"
+        tagged_zh = auto_tag_script_offline(zh_script, language="zh", style_id="documentary", intensity="natural")
+        self.assertGreaterEqual(tagged_zh.count("["), 2)
+        self.assertIn("[curious]", tagged_zh)
+
+        # 2. ONNX G2P verbalizes digits instead of dropping them from Kokoro vocab
+        ipa_en_num = text_to_ipa("In 2026 there are 16 studio voices.", "en")
+        ids_en_num = encode_phonemes_to_ids(ipa_en_num, KOKORO_DEFAULT_VOCAB)
+        ipa_en_no_num = text_to_ipa("In there are studio voices.", "en")
+        ids_en_no_num = encode_phonemes_to_ids(ipa_en_no_num, KOKORO_DEFAULT_VOCAB)
+        self.assertGreater(len(ids_en_num), len(ids_en_no_num) + 8)
+
+        ipa_zh_num = text_to_ipa("2026年17位学生", "zh")
+        self.assertFalse(any(ch.isdigit() for ch in ipa_zh_num))
+
+        # 3. Pipeline must NOT append final turn's pauseAfterMs as dead silence
+        tmp = Path(tempfile.mkdtemp(prefix="aveslution_notrail_"))
+        try:
+            sr = 24000
+            takes_dir = tmp / "takes"
+            takes_dir.mkdir()
+            tone = [0.3 * math.sin(2.0 * math.pi * 300.0 * i / sr) for i in range(int(sr * 0.5))]
+            write_wav_mono_16bit(takes_dir / "turn_01.wav", tone, sr)
+            job_file = tmp / "single.json"
+            job_file.write_text(
+                json.dumps(
+                    {
+                        "title": "No Trailing Dead Silence",
+                        "language": "en",
+                        "turns": [{"speaker": "Quentin", "text": "Half second test.", "pauseAfterMs": 2000}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = tmp / "out"
+            manifest = run_vo_pipeline(
+                input_path=job_file,
+                ingest_dir=takes_dir,
+                out_dir=out_dir,
+                engine="ingest",
+            )
+            # If the 2000ms final pause had been appended, duration would be ~2.5s instead of ~0.5s
+            self.assertLess(manifest["durationSec"], 1.0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -15,6 +15,7 @@ import {
   speakBrowserFallback,
   stopBrowserFallback,
 } from '../utils/apiKeyStore';
+import { resolvePublicAssetUrl } from '../utils/assetUrl';
 import { base64ToUint8Array } from '../utils/audioProcessing';
 import { getOfflineStyleClip, isBundledOfflineVoice } from '../utils/offlineTts';
 import { generateSpeechApi } from '../utils/studioApiClient';
@@ -148,7 +149,7 @@ export function VoicesDirectory({
       const clip = getOfflineStyleClip(auditionLanguage, auditionStyle, voiceId);
       const styleMeta =
         NARRATOR_STYLES.find((s) => s.id === auditionStyle) ?? NARRATOR_STYLES[0];
-      const audio = new Audio(clip.url);
+      const audio = new Audio(resolvePublicAssetUrl(clip.url));
       audioRef.current = audio;
       audio.onended = () => setPlayingVoice(null);
       audio.onerror = () => {
@@ -210,7 +211,11 @@ export function VoicesDirectory({
       audioRef.current = audio;
       audio.onended = () => setPlayingVoice(null);
       setPlayingVoice(voiceId);
-      await audio.play();
+      try {
+        await audio.play();
+      } catch {
+        setPlayingVoice(null);
+      }
       return;
     }
 
@@ -505,7 +510,7 @@ export function VoicesDirectory({
                         · Active in Studio
                       </span>
                     )}
-                    {offlineVoices.includes(voice.id) && (
+                    {(offlineVoices.includes(voice.id) || isBundledOfflineVoice(voice.id)) && (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
                         Offline Ready
                       </span>

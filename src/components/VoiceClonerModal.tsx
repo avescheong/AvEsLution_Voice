@@ -116,13 +116,48 @@ export function VoiceClonerModal({
   }, [refPreviewUrl]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      audioRef.current?.pause();
+      setIsPlayingRef(false);
+      const rec = mediaRecorderRef.current;
+      if (rec) {
+        rec.onstop = null;
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {
+            // Ignore stop errors
+          }
+        }
+        rec.stream.getTracks().forEach((t) => t.stop());
+        mediaRecorderRef.current = null;
+      }
+      setIsRecording(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    return () => {
+      const rec = mediaRecorderRef.current;
+      if (rec) {
+        rec.onstop = null;
+        if (rec.state !== 'inactive') {
+          try {
+            rec.stop();
+          } catch {
+            // Ignore stop errors
+          }
+        }
+        rec.stream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 

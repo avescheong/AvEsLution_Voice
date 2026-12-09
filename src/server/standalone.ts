@@ -5,10 +5,12 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { EMBEDDED_DIST } from '../generated/embeddedDist.ts';
+import { APP_VERSION } from '../utils/appVersion.ts';
 import { createApiApp, isConfiguredKey } from './createApiApp.ts';
 import { isArthurOfflineReady, registerEmbeddedAssetResolver } from './offlineArthurTts.ts';
+import { registerOfflinePackEmbeddedAssetResolver } from './offlineVoicePacks.ts';
 
-const STANDALONE_VERSION = '1.1.2';
+const STANDALONE_VERSION = APP_VERSION.replace(/^v/i, '');
 
 function loadSidecarEnv(): void {
   const candidates = Array.from(
@@ -53,12 +55,22 @@ function runStepOrThrow(
 }
 
 function detectCompatiblePython(): { bin: string; baseArgs: string[]; version: string } | null {
+  const winLocalAppData = process.env.LOCALAPPDATA || '';
+  const winSystemRoot = process.env.SystemRoot || 'C:\\Windows';
   const candidates: Array<{ bin: string; baseArgs: string[] }> =
     process.platform === 'win32'
       ? [
           { bin: 'py', baseArgs: ['-3.11'] },
           { bin: 'py', baseArgs: ['-3.12'] },
           { bin: 'py', baseArgs: ['-3.10'] },
+          { bin: path.join(winSystemRoot, 'py.exe'), baseArgs: ['-3.11'] },
+          ...(winLocalAppData
+            ? [
+                { bin: path.join(winLocalAppData, 'Programs', 'Python', 'Python311', 'python.exe'), baseArgs: [] },
+                { bin: path.join(winLocalAppData, 'Programs', 'Python', 'Python312', 'python.exe'), baseArgs: [] },
+                { bin: path.join(winLocalAppData, 'Programs', 'Python', 'Python310', 'python.exe'), baseArgs: [] },
+              ]
+            : []),
           { bin: 'python', baseArgs: [] },
         ]
       : [
@@ -283,7 +295,9 @@ async function startStandalone(): Promise<void> {
   }
 
   loadSidecarEnv();
-  registerEmbeddedAssetResolver((routePath) => getEmbeddedAsset(routePath)?.body ?? null);
+  const assetBodyResolver = (routePath: string) => getEmbeddedAsset(routePath)?.body ?? null;
+  registerEmbeddedAssetResolver(assetBodyResolver);
+  registerOfflinePackEmbeddedAssetResolver(assetBodyResolver);
   const app = createApiApp();
 
   app.use((req, res, next) => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -142,6 +142,10 @@ export function SettingsView({
     message: string;
   } | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState(clientApiKey);
+
+  useEffect(() => {
+    setApiKeyDraft(clientApiKey);
+  }, [clientApiKey]);
   const [showKey, setShowKey] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
   const [keyStatus, setKeyStatus] = useState<{
@@ -206,7 +210,7 @@ export function SettingsView({
     try {
       const payload = await verifyGeminiApiKey({
         apiKey: trimmed || undefined,
-        clientApiKey,
+        clientApiKey: trimmed || clientApiKey,
       });
       setKeyStatus({
         kind: 'success',

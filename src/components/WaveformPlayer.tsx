@@ -266,6 +266,8 @@ export function WaveformPlayer({
 
   const switchCompareSlot = (nextSlot: 'A' | 'B') => {
     if (nextSlot === effectiveSlot) return;
+    offlineSpeechRef.current?.stop();
+    offlineSpeechRef.current = null;
     const el = audioRef.current;
     const resumeTime = el ? el.currentTime : currentTime;
     pendingSeekRef.current = { time: resumeTime, autoPlay: isPlaying };

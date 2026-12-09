@@ -435,7 +435,7 @@ async function translateWithRetry(params: {
 
 export function createApiApp(): express.Express {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '24mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'aveslution-voice' });
@@ -877,6 +877,8 @@ export function createApiApp(): express.Express {
               language,
               styleId,
               voiceName,
+              customRefWavBase64,
+              customRefText,
             });
             res.json({
               audioBase64: offlineResult.base64Audio,
@@ -932,7 +934,7 @@ export function createApiApp(): express.Express {
       if (!isOfflinePackKey(rawPack)) {
         res
           .status(400)
-          .json({ error: 'Invalid offline voice pack. Choose all, quentin, clara, or miles.' });
+          .json({ error: 'Invalid offline voice pack. Choose all, quentin, clara, miles, or arthur.' });
         return;
       }
 
