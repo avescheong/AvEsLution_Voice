@@ -1106,6 +1106,7 @@ export function StudioView({
                   }
                 }}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !isGenerating) {
                     e.preventDefault();
                     onGenerate();
@@ -1113,7 +1114,8 @@ export function StudioView({
                 }}
                 maxLength={MAX_SCRIPT_CHARS}
                 placeholder={langMeta.placeholder}
-                aria-invalid={validationError ? 'true' : undefined}
+                aria-invalid={validationError ? 'true' : 'false'}
+                aria-describedby={validationError ? 'studio-script-error' : undefined}
                 className={`relative z-10 w-full block rounded-lg p-4 text-[15px] leading-relaxed placeholder:text-slate-400 resize-none min-h-[196px] h-[220px] overflow-y-auto focus:outline-none ${
                   tagCount > 0
                     ? 'bg-transparent text-transparent caret-slate-900 selection:bg-blue-700/20'
@@ -1395,6 +1397,7 @@ export function StudioView({
 
             {validationError && (
               <p
+                id="studio-script-error"
                 role="alert"
                 className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 break-words"
               >

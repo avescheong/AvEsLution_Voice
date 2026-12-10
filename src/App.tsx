@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, Home, Plus } from 'lucide-react';
 import { LandingPage, type LandingLaunchPreset } from './components/LandingPage';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
@@ -74,6 +74,7 @@ import {
   saveClonedVoice,
   type ClonedVoiceRecord,
 } from './utils/voiceCloner';
+import { runWithViewTransition } from './utils/modernWeb';
 
 const INITIAL_SAMPLE = SAMPLE_SCRIPTS.en[1]; // Matches initial seeded documentary project
 
@@ -169,38 +170,53 @@ export default function App() {
   const hasApiKey = hasServerApiKey || clientApiKey.trim().length > 0;
 
   useEffect(() => {
-    applyThemeToDocument(theme);
+    applyThemeToDocument(theme, showLanding);
     saveThemePreferences(theme);
-  }, [theme]);
+  }, [theme, showLanding]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeTab, showLanding]);
 
+  const lastProgrammaticHashRef = useRef<string | null>(null);
+
   useEffect(() => {
     const onHashChange = () => {
+      const currentHash = window.location.hash;
+      if (lastProgrammaticHashRef.current && currentHash === lastProgrammaticHashRef.current) {
+        lastProgrammaticHashRef.current = null;
+        return;
+      }
       const next = parseRouteFromHash();
-      setShowLanding(next.showLanding);
-      setActiveTab(next.tab);
+      runWithViewTransition(() => {
+        setShowLanding(next.showLanding);
+        setActiveTab(next.tab);
+      });
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   const handleSelectTab = (tab: AppTab) => {
-    setShowLanding(false);
-    setActiveTab(tab);
     const targetHash = `#${tab}`;
     if (typeof window !== 'undefined' && window.location.hash !== targetHash) {
+      lastProgrammaticHashRef.current = targetHash;
       window.location.hash = targetHash;
     }
+    runWithViewTransition(() => {
+      setShowLanding(false);
+      setActiveTab(tab);
+    });
   };
 
   const handleGoHome = () => {
-    setShowLanding(true);
     if (typeof window !== 'undefined' && window.location.hash !== '#home') {
+      lastProgrammaticHashRef.current = '#home';
       window.location.hash = '#home';
     }
+    runWithViewTransition(() => {
+      setShowLanding(true);
+    });
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 

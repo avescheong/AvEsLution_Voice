@@ -1,4 +1,5 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
+import { yieldToMain } from './modernWeb';
 
 export interface DecodedWav {
   samples: Float32Array;
@@ -202,6 +203,55 @@ export function encodeMp3(
     if (mp3buf.length > 0) {
       chunks.push(mp3buf);
       totalLength += mp3buf.length;
+    }
+  }
+
+  const flushed = encoder.flush();
+  if (flushed.length > 0) {
+    chunks.push(flushed);
+    totalLength += flushed.length;
+  }
+
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return merged;
+}
+
+/**
+ * Non-blocking MP3 encoder that yields to the browser main thread every 50ms via
+ * `scheduler.yield()` so long narration exports never freeze Interaction to Next Paint (INP).
+ */
+export async function encodeMp3Async(
+  samples: Float32Array,
+  sampleRate: number,
+  kbps = 128
+): Promise<Uint8Array> {
+  const int16 = float32ToInt16(samples);
+  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const blockSize = 1152;
+  const chunks: Uint8Array[] = [];
+  let totalLength = 0;
+
+  const now = () =>
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  let deadline = now() + 50;
+
+  for (let i = 0; i < int16.length; i += blockSize) {
+    const slice = int16.subarray(i, Math.min(i + blockSize, int16.length));
+    const mp3buf = encoder.encodeBuffer(slice);
+    if (mp3buf.length > 0) {
+      chunks.push(mp3buf);
+      totalLength += mp3buf.length;
+    }
+    if (now() >= deadline) {
+      await yieldToMain();
+      deadline = now() + 50;
     }
   }
 

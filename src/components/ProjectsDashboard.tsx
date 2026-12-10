@@ -535,6 +535,7 @@ export function ProjectsDashboard({
                               onChange={(e) => setDraftTitle(e.target.value)}
                               autoFocus
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing) return;
                                 if (e.key === 'Escape') {
                                   e.preventDefault();
                                   cancelEditRef.current = true;

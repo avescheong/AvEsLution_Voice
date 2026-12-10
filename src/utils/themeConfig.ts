@@ -240,7 +240,18 @@ export function saveThemePreferences(prefs: ThemePreferences): void {
   }
 }
 
-export function applyThemeToDocument(prefs: ThemePreferences): void {
+export function syncDocumentThemeColor(hexColor: string): void {
+  if (typeof document === 'undefined') return;
+  let meta = document.getElementById('app-theme-color') as HTMLMetaElement | null;
+  if (!meta) {
+    meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+  }
+  if (meta) {
+    meta.content = hexColor;
+  }
+}
+
+export function applyThemeToDocument(prefs: ThemePreferences, isLanding = false): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const vars = buildThemeCssVars(prefs);
@@ -250,9 +261,11 @@ export function applyThemeToDocument(prefs: ThemePreferences): void {
   root.dataset.accent = prefs.accentId;
   root.dataset.font = prefs.fontId;
 
+  const accent = getAccentPreset(prefs.accentId);
+  syncDocumentThemeColor(isLanding ? '#080D18' : accent.swatchHex);
+
   const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
   if (favicon) {
-    const accent = getAccentPreset(prefs.accentId);
     const svg = buildAveslutionIconSvg(accent.highlightHex);
     favicon.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }

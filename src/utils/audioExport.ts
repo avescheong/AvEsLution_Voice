@@ -8,6 +8,7 @@ import {
   applyVocalMastering,
   decodeWav,
   encodeMp3,
+  encodeMp3Async,
   encodeWav,
   processSpeedAndPitch,
 } from './audioProcessing';
@@ -84,6 +85,42 @@ export function buildExportBlob(
   return { blob, filename, mimeType: 'audio/wav', byteSize: wavBytes.byteLength };
 }
 
+export async function buildExportBlobAsync(
+  project: ProjectWithAudio,
+  format: ExportFormat,
+  speedOverride?: number,
+  pitchOverride?: number,
+  mp3BitrateKbps: Mp3BitrateKbps = 128,
+  masteringPreset: MasteringPresetId = 'studio'
+): Promise<{ blob: Blob; filename: string; mimeType: string; byteSize: number }> {
+  const speed = speedOverride ?? project.speed;
+  const pitch = pitchOverride ?? project.pitchSemitones;
+  const { samples, sampleRate, wavBytes } = renderProcessedWav(
+    project.wavBytes,
+    speed,
+    pitch,
+    masteringPreset
+  );
+
+  const filename = buildExportFilename(project.title, format, project.language);
+  if (format === 'mp3') {
+    const mp3Bytes = await encodeMp3Async(samples, sampleRate, mp3BitrateKbps);
+    const arrayBuf = mp3Bytes.buffer.slice(
+      mp3Bytes.byteOffset,
+      mp3Bytes.byteOffset + mp3Bytes.byteLength
+    ) as ArrayBuffer;
+    const blob = new Blob([arrayBuf], { type: 'audio/mpeg' });
+    return { blob, filename, mimeType: 'audio/mpeg', byteSize: mp3Bytes.byteLength };
+  }
+
+  const arrayBuf = wavBytes.buffer.slice(
+    wavBytes.byteOffset,
+    wavBytes.byteOffset + wavBytes.byteLength
+  ) as ArrayBuffer;
+  const blob = new Blob([arrayBuf], { type: 'audio/wav' });
+  return { blob, filename, mimeType: 'audio/wav', byteSize: wavBytes.byteLength };
+}
+
 export function triggerBrowserDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -103,7 +140,7 @@ export async function shareOrDownloadAudio(
   mp3BitrateKbps: Mp3BitrateKbps = 128,
   masteringPreset: MasteringPresetId = 'studio'
 ): Promise<'shared' | 'downloaded'> {
-  const { blob, filename, mimeType } = buildExportBlob(
+  const { blob, filename, mimeType } = await buildExportBlobAsync(
     project,
     format,
     speedOverride,

@@ -375,6 +375,8 @@ export function LandingPage({
             src={resolvePublicAssetUrl('/product-banner.png')}
             alt=""
             aria-hidden="true"
+            fetchPriority="high"
+            decoding="sync"
             className="absolute inset-0 w-full h-full object-cover object-[76%_center] sm:object-right opacity-95 pointer-events-none select-none"
           />
           <div
@@ -634,6 +636,28 @@ export function LandingPage({
                           if (e.key === ' ' || e.key === 'Enter') {
                             e.preventDefault();
                             void handleToggleDeckPlay();
+                            return;
+                          }
+                          const audio = audioRef.current;
+                          if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) {
+                            return;
+                          }
+                          if (e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            audio.currentTime = Math.min(audio.duration, audio.currentTime + 2);
+                            setCurrentTime(audio.currentTime);
+                          } else if (e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            audio.currentTime = Math.max(0, audio.currentTime - 2);
+                            setCurrentTime(audio.currentTime);
+                          } else if (e.key === 'Home') {
+                            e.preventDefault();
+                            audio.currentTime = 0;
+                            setCurrentTime(0);
+                          } else if (e.key === 'End') {
+                            e.preventDefault();
+                            audio.currentTime = audio.duration;
+                            setCurrentTime(audio.duration);
                           }
                         }}
                         className="flex items-center gap-[3px] h-11 cursor-pointer select-none"
@@ -694,7 +718,7 @@ export function LandingPage({
         {/* Section 3: Asymmetric Editorial Capabilities Showcase */}
         <section
           id="capabilities"
-          className="scroll-mt-20 bg-[#F4F6F9] border-b border-slate-900/10 py-20 sm:py-28"
+          className="scroll-mt-20 bg-[#F4F6F9] border-b border-slate-900/10 py-20 sm:py-28 cv-auto-section"
         >
           <motion.div
             {...revealMotion}
@@ -711,6 +735,8 @@ export function LandingPage({
               <img
                 src={resolvePublicAssetUrl('/studio-console-detail.png')}
                 alt="Minimalist matte-black mastering console with aluminum channel faders and cobalt acoustic light"
+                loading="lazy"
+                decoding="async"
                 className="w-full aspect-[4/3] object-cover rounded-2xl border border-slate-900/10"
               />
             </div>
@@ -734,7 +760,7 @@ export function LandingPage({
         </section>
 
         {/* Section 4: Architectural Comparison Matrix */}
-        <section id="install" className="scroll-mt-20 bg-white py-20 sm:py-28">
+        <section id="install" className="scroll-mt-20 bg-white py-20 sm:py-28 cv-auto-section">
           <motion.div
             {...revealMotion}
             className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 space-y-12"

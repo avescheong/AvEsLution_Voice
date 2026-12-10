@@ -90,6 +90,7 @@ export function VoiceClonerModal({
   onClose,
   onSaveClone,
 }: VoiceClonerModalProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -116,7 +117,11 @@ export function VoiceClonerModal({
   }, [refPreviewUrl]);
 
   useEffect(() => {
+    const dialog = dialogRef.current;
     if (!isOpen) {
+      if (dialog?.open) {
+        dialog.close();
+      }
       audioRef.current?.pause();
       setIsPlayingRef(false);
       const rec = mediaRecorderRef.current;
@@ -135,12 +140,15 @@ export function VoiceClonerModal({
       setIsRecording(false);
       return;
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+
+    if (dialog && !dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     return () => {
@@ -158,8 +166,6 @@ export function VoiceClonerModal({
       }
     };
   }, []);
-
-  if (!isOpen) return null;
 
   const analyzeArrayBuffer = async (
     buf: ArrayBuffer,
@@ -333,20 +339,31 @@ export function VoiceClonerModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Instant Voice Cloner Lab"
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="voice-cloner-title"
+      onClose={() => {
+        if (isOpen) onClose();
+      }}
+      onClick={(e) => {
+        // Fallback light-dismiss for browsers without native closedby="any"
+        if (e.target === dialogRef.current) {
+          onClose();
+        }
+      }}
+      className="studio-dialog"
+      {...({ closedby: 'any' } as Record<string, string>)}
     >
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-h-[90dvh] overflow-y-auto">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-lg bg-blue-700/10 text-blue-700 flex items-center justify-center shrink-0">
               <AudioLines className="w-4 h-4" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Instant Voice Cloner Lab</h2>
+              <h2 id="voice-cloner-title" className="text-sm font-bold text-slate-900">
+                Instant Voice Cloner Lab
+              </h2>
               <p className="text-[11px] text-slate-500">
                 Drop any 5–30s voice recording to extract vocal DNA &amp; create a reusable studio voice.
               </p>
@@ -605,6 +622,6 @@ export function VoiceClonerModal({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

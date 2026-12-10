@@ -7,10 +7,19 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --scrollbar-thumb: #64748b;
+    --scrollbar-track: #e2e8f0;
+  }
+
   html {
     font-family: var(--app-font-sans, var(--font-sans));
     color: #0f172a;
     background-color: #f7f8fa;
+    accent-color: var(--color-blue-700, #1d4ed8);
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: auto;
   }
 
   body, button, input, select, textarea {
@@ -20,6 +29,10 @@
   h1, h2, h3, h4 {
     font-family: var(--app-font-display, var(--font-display));
     text-wrap: balance;
+  }
+
+  p, li, blockquote {
+    text-wrap: pretty;
   }
 
   button, a, input, select, textarea {
@@ -33,6 +46,100 @@
   textarea:focus-visible {
     outline: 2px solid var(--color-blue-700, #1d4ed8);
     outline-offset: 2px;
+  }
+
+  /* Post-interaction validity styling (excluding range sliders per modern-web-guidance) */
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):user-invalid,
+  textarea:user-invalid,
+  select:user-invalid {
+    border-color: #dc2626;
+  }
+}
+
+/* Native top-layer <dialog> animations & pure-CSS scroll containment */
+dialog.studio-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(36rem, calc(100vw - 2rem));
+  width: 100%;
+  max-height: 90dvh;
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.studio-dialog {
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+dialog.studio-dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.studio-dialog[open] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.studio-dialog[open] {
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.studio-dialog[open] {
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+}
+
+dialog.studio-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.studio-dialog::backdrop {
+  background-color: rgba(2, 6, 23, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.studio-dialog[open]::backdrop {
+  background-color: rgba(2, 6, 23, 0.52);
+  backdrop-filter: blur(2px);
+}
+
+@starting-style {
+  dialog.studio-dialog[open]::backdrop {
+    background-color: rgba(2, 6, 23, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+/* Below-the-fold rendering deferral (never applied above the fold) */
+.cv-auto-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+/* Subtle Same-Document View Transitions */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 160ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 

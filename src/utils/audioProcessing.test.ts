@@ -5,6 +5,7 @@ import {
   computeWaveformPeaks,
   decodeWav,
   encodeMp3,
+  encodeMp3Async,
   encodeWav,
   generateSeedDemoWav,
   MASTERING_PRESETS,
@@ -94,6 +95,15 @@ test('encodeMp3 produces valid MP3 frame bytes', () => {
   // Standard MPEG frame sync starts with 0xFF and top 3 bits of byte 1 are 1 (0xE0)
   assert.equal(mp3[0], 0xff);
   assert.equal(mp3[1] & 0xe0, 0xe0);
+});
+
+test('encodeMp3Async matches synchronous encodeMp3 output cleanly', async () => {
+  const sr = 24000;
+  const original = createSineWave(440, sr, 0.5);
+  const syncBytes = encodeMp3(original, sr, 128);
+  const asyncBytes = await encodeMp3Async(original, sr, 128);
+  assert.equal(asyncBytes.byteLength, syncBytes.byteLength);
+  assert.deepEqual(asyncBytes, syncBytes);
 });
 
 test('computeWaveformPeaks and generateSeedDemoWav produce normalized waveform data', () => {

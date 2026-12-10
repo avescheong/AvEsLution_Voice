@@ -18,6 +18,7 @@ import {
   type AutoTagIntensity,
   type TaggedSpeechPart,
 } from './expressionTags';
+import { tryBrowserBuiltinTranslate } from './modernWeb';
 
 export interface BackendStatus {
   backendAvailable: boolean;
@@ -317,38 +318,105 @@ export async function translateScriptApi(params: {
     };
   }
 
+  const isBrowserOffline =
+    typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  if (isBrowserOffline) {
+    const localResult = await tryBrowserBuiltinTranslate({
+      text: rawText,
+      title: rawTitle || undefined,
+      sourceLanguage: params.sourceLanguage,
+      targetLanguage: params.targetLanguage,
+    });
+    if (localResult) {
+      return {
+        translatedText: localResult.translatedText,
+        translatedTitle: localResult.translatedTitle,
+        sourceLanguage: params.sourceLanguage,
+        targetLanguage: params.targetLanguage,
+      };
+    }
+  }
+
   const useBackend = await resolveUseServerBackend();
   if (useBackend) {
-    const response = await fetch('/api/translate', {
-      method: 'POST',
-      headers: buildJsonApiHeaders(params.clientApiKey),
-      body: JSON.stringify({
+    try {
+      const response = await fetch('/api/translate', {
+        method: 'POST',
+        headers: buildJsonApiHeaders(params.clientApiKey),
+        body: JSON.stringify({
+          text: rawText,
+          title: rawTitle || undefined,
+          sourceLanguage: params.sourceLanguage,
+          targetLanguage: params.targetLanguage,
+        }),
+      });
+      const payload = (await response.json()) as {
+        translatedText?: string;
+        translatedTitle?: string;
+        error?: string;
+      };
+      if (response.ok && payload.translatedText) {
+        return {
+          translatedText: payload.translatedText,
+          translatedTitle: payload.translatedTitle,
+          sourceLanguage: params.sourceLanguage,
+          targetLanguage: params.targetLanguage,
+        };
+      }
+      // If server lacks an API key or is offline, try Chrome Built-in AI Translator on-device
+      const localResult = await tryBrowserBuiltinTranslate({
         text: rawText,
         title: rawTitle || undefined,
         sourceLanguage: params.sourceLanguage,
         targetLanguage: params.targetLanguage,
-      }),
-    });
-    const payload = (await response.json()) as {
-      translatedText?: string;
-      translatedTitle?: string;
-      error?: string;
-    };
-    if (!response.ok || !payload.translatedText) {
+      });
+      if (localResult) {
+        return {
+          translatedText: localResult.translatedText,
+          translatedTitle: localResult.translatedTitle,
+          sourceLanguage: params.sourceLanguage,
+          targetLanguage: params.targetLanguage,
+        };
+      }
       throw new Error(payload.error || 'Translation failed. Please try again.');
+    } catch (err) {
+      const localResult = await tryBrowserBuiltinTranslate({
+        text: rawText,
+        title: rawTitle || undefined,
+        sourceLanguage: params.sourceLanguage,
+        targetLanguage: params.targetLanguage,
+      });
+      if (localResult) {
+        return {
+          translatedText: localResult.translatedText,
+          translatedTitle: localResult.translatedTitle,
+          sourceLanguage: params.sourceLanguage,
+          targetLanguage: params.targetLanguage,
+        };
+      }
+      throw err;
     }
-    return {
-      translatedText: payload.translatedText,
-      translatedTitle: payload.translatedTitle,
-      sourceLanguage: params.sourceLanguage,
-      targetLanguage: params.targetLanguage,
-    };
   }
 
   const apiKey = params.clientApiKey?.trim();
   if (!apiKey) {
+    const localResult = await tryBrowserBuiltinTranslate({
+      text: rawText,
+      title: rawTitle || undefined,
+      sourceLanguage: params.sourceLanguage,
+      targetLanguage: params.targetLanguage,
+    });
+    if (localResult) {
+      return {
+        translatedText: localResult.translatedText,
+        translatedTitle: localResult.translatedTitle,
+        sourceLanguage: params.sourceLanguage,
+        targetLanguage: params.targetLanguage,
+      };
+    }
     throw new Error(
-      'Script translation requires a Gemini API key in Static Web Mode. Add your free key in Settings > Gemini Speech & Translation Engine.'
+      'Script translation requires a Gemini API key in Static Web Mode (or Chrome 138+ Built-in Translator). Add your free key in Settings > Gemini Speech & Translation Engine.'
     );
   }
 
