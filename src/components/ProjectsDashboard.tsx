@@ -27,7 +27,7 @@ import {
   type OfflineSpeechRunHandle,
 } from '../utils/offlineTts';
 import {
-  buildExportBlob,
+  buildExportBlobAsync,
   exportSrtSubtitles,
   renderProcessedWav,
   triggerBrowserDownload,
@@ -197,15 +197,23 @@ export function ProjectsDashboard({
       audio.onended = () => {
         setPlayingId(null);
         setPlaybackTime(0);
+        if (activeUrlRef.current === url) {
+          URL.revokeObjectURL(url);
+          activeUrlRef.current = null;
+        }
       };
       setPlayingId(project.id);
       await audio.play();
     } catch {
+      if (activeUrlRef.current) {
+        URL.revokeObjectURL(activeUrlRef.current);
+        activeUrlRef.current = null;
+      }
       setPlayingId(null);
     }
   };
 
-  const handleQuickExport = (project: ProjectWithAudio, format: ExportFormat) => {
+  const handleQuickExport = async (project: ProjectWithAudio, format: ExportFormat) => {
     if (project.offlineSpeechOnly) {
       setStatusMessage(
         'Browser-speech preview clips cannot export audio files directly. Install the local neural engine or add a Gemini API key in Settings.'
@@ -213,7 +221,7 @@ export function ProjectsDashboard({
       return;
     }
     try {
-      const { blob, filename } = buildExportBlob(project, format);
+      const { blob, filename } = await buildExportBlobAsync(project, format);
       triggerBrowserDownload(blob, filename);
       setStatusMessage(`Exported ${filename}`);
     } catch (err) {

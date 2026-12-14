@@ -244,10 +244,19 @@ export function escapeXmlAttr(value: string): string {
 function sanitizeSlug(raw: string, fallback: string): string {
   const cleaned = raw
     .trim()
-    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '')
+    .replace(/[<>:"/\\|?*#%()\u0000-\u001f]+/g, '')
     .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
     .slice(0, 48);
   return cleaned || fallback;
+}
+
+function encodeRelativeMediaUri(relPath: string): string {
+  return `./${relPath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')}`;
 }
 
 function sanitizeRoleSegment(raw: string): string {
@@ -394,9 +403,9 @@ export function buildChapterMarkersEdl(
 
   cues.forEach((cue, idx) => {
     const eventNum = String(idx + 1).padStart(3, '0');
-    // Standard 01:00:00:00 timeline start convention for DaVinci Resolve / Premiere EDL markers
-    const tcIn = framesToSmpte(cue.startFrame, fps, 1);
-    const tcOut = framesToSmpte(cue.startFrame + 1, fps, 1);
+    // Match timeline.fcpxml tcStart="0s" (00:00:00:00) so Resolve/Premiere marker EDL aligns directly on import
+    const tcIn = framesToSmpte(cue.startFrame, fps, 0);
+    const tcOut = framesToSmpte(cue.startFrame + 1, fps, 0);
     const color = getSpeakerColor(cue.speaker);
     const markerName = cue.chapterTitle.replace(/\|/g, '/').slice(0, 72);
     const noteText = cue.cleanText.replace(/\|/g, '/').slice(0, 140);
@@ -496,7 +505,7 @@ export function buildFcpxmlDocument(input: {
 
   assetLines.push(
     `    <asset id="r2" name="${escapeXmlAttr(cleanTitle)} (Master)" hasAudio="1" audioSources="1" audioChannels="1" audioRate="${safeSampleRate}" start="0s" duration="${totalDurationFcp}">` +
-      `\n      <media-rep kind="original-media" src="./${escapeXmlAttr(input.masterRelPath)}"/>` +
+      `\n      <media-rep kind="original-media" src="${escapeXmlAttr(encodeRelativeMediaUri(input.masterRelPath))}"/>` +
       `\n    </asset>`
   );
 
@@ -507,46 +516,41 @@ export function buildFcpxmlDocument(input: {
       const stemSr = Math.max(8000, Math.round(stem.sampleRate || safeSampleRate));
       assetLines.push(
         `    <asset id="${escapeXmlAttr(stem.assetId)}" name="${escapeXmlAttr(stem.title)}" hasAudio="1" audioSources="1" audioChannels="1" audioRate="${stemSr}" start="0s" duration="${stemDurFcp}">` +
-          `\n      <media-rep kind="original-media" src="./${escapeXmlAttr(stem.relPath)}"/>` +
+          `\n      <media-rep kind="original-media" src="${escapeXmlAttr(encodeRelativeMediaUri(stem.relPath))}"/>` +
           `\n    </asset>`
       );
     }
   }
 
   const spineLines: string[] = [];
+  let spineCursorFrames = 0;
 
   if (hasStems && input.stemAssets) {
     // Build editable multi-clip spine with exact <gap> elements and per-speaker audioRole + chapter markers
-    let cursorFrames = 0;
     for (let i = 0; i < input.stemAssets.length; i++) {
       const stem = input.stemAssets[i];
-      const stemStartFrame = Math.max(cursorFrames, secondsToFrames(stem.startSec, fps));
+      const stemStartFrame = Math.max(spineCursorFrames, secondsToFrames(stem.startSec, fps));
       const stemDurFrames = Math.max(1, secondsToFrames(stem.durationSec, fps));
 
-      if (stemStartFrame > cursorFrames) {
-        const gapFrames = stemStartFrame - cursorFrames;
+      if (stemStartFrame > spineCursorFrames) {
+        const gapFrames = stemStartFrame - spineCursorFrames;
         spineLines.push(
-          `            <gap name="Gap" offset="${framesToFcpTime(cursorFrames, fps)}" duration="${framesToFcpTime(gapFrames, fps)}" start="0s"/>`
+          `            <gap name="Gap" offset="${framesToFcpTime(spineCursorFrames, fps)}" duration="${framesToFcpTime(gapFrames, fps)}" start="0s"/>`
         );
-        cursorFrames = stemStartFrame;
+        spineCursorFrames = stemStartFrame;
       }
 
       const role = `dialogue.${sanitizeRoleSegment(stem.speaker)}`;
       const markerLabel = `${stem.speaker} — ${stem.title}`;
       const noteText = summarizeCueLabel(stem.text, stem.title, 120);
       spineLines.push(
-        `            <asset-clip ref="${escapeXmlAttr(stem.assetId)}" offset="${framesToFcpTime(cursorFrames, fps)}" name="${escapeXmlAttr(stem.title)}" duration="${framesToFcpTime(stemDurFrames, fps)}" start="0s" audioRole="${escapeXmlAttr(role)}">` +
+        `            <asset-clip ref="${escapeXmlAttr(stem.assetId)}" offset="${framesToFcpTime(spineCursorFrames, fps)}" name="${escapeXmlAttr(stem.title)}" duration="${framesToFcpTime(stemDurFrames, fps)}" start="0s" audioRole="${escapeXmlAttr(role)}">` +
           `\n              <chapter-marker start="0s" duration="${frameDurationAttr}" value="${escapeXmlAttr(markerLabel)}" posterOffset="0s"/>` +
           `\n              <marker start="0s" duration="${frameDurationAttr}" value="${escapeXmlAttr(markerLabel)}" note="${escapeXmlAttr(noteText)}"/>` +
           `\n            </asset-clip>`
       );
-      cursorFrames += stemDurFrames;
+      spineCursorFrames += stemDurFrames;
     }
-
-    // Also attach the normalized master mixdown on a companion audio lane (-1) so editors can toggle stems vs master
-    spineLines.push(
-      `            <gap name="Master Track Anchor" offset="${framesToFcpTime(cursorFrames, fps)}" duration="${frameDurationAttr}" start="0s"/>`
-    );
   } else {
     // Single master clip on primary spine with frame-aligned chapter markers & dialogue markers
     const markerLines = cues.map((cue) => {
@@ -569,18 +573,10 @@ export function buildFcpxmlDocument(input: {
         `            <asset-clip ref="r2" offset="0s" name="${escapeXmlAttr(cleanTitle)}" duration="${totalDurationFcp}" start="0s" audioRole="dialogue"/>`
       );
     }
+    spineCursorFrames = totalFrames;
   }
 
-  const timelineTotalFrames = hasStems && input.stemAssets
-    ? Math.max(
-        totalFrames,
-        input.stemAssets.reduce((acc, s) => {
-          const endF = secondsToFrames(s.startSec, fps) + Math.max(1, secondsToFrames(s.durationSec, fps));
-          return Math.max(acc, endF);
-        }, 0) + 1
-      )
-    : totalFrames;
-
+  const timelineTotalFrames = Math.max(1, spineCursorFrames);
   const sequenceDurationFcp = framesToFcpTime(timelineTotalFrames, fps);
 
   return [

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -97,15 +97,19 @@ export function EpisodeComposer({
   const [synthProgress, setSynthProgress] = useState<string | null>(null);
   const [dialogueError, setDialogueError] = useState<string | null>(null);
 
-  // Tab 2: Offline Library Clip Stitcher
+  // Tab 2: Offline Library Clip Stitcher (prefer WAV-backed clips for initial auto-seed)
+  const initialWavProjects = allProjects.filter((p) => !p.offlineSpeechOnly);
   const [stitchRows, setStitchRows] = useState<StitchRowItem[]>(() =>
-    allProjects.slice(0, 2).map((p, idx) => ({
+    initialWavProjects.slice(0, 2).map((p, idx) => ({
       rowId: `stitch-${p.id}-${idx}`,
       projectId: p.id,
-      pauseAfterSec: idx === 0 ? 0.4 : 0,
+      pauseAfterSec: idx === 0 && initialWavProjects.length > 1 ? 0.4 : 0,
     }))
   );
-  const [addProjectId, setAddProjectId] = useState<string>(() => allProjects[0]?.id ?? '');
+  const hasSeededStitchRef = useRef(initialWavProjects.length > 0);
+  const [addProjectId, setAddProjectId] = useState<string>(
+    () => initialWavProjects[0]?.id ?? allProjects[0]?.id ?? ''
+  );
   const [isStitching, setIsStitching] = useState(false);
   const [stitchStatus, setStitchStatus] = useState<string | null>(null);
   const [stitchError, setStitchError] = useState<string | null>(null);
@@ -118,24 +122,29 @@ export function EpisodeComposer({
     null
   );
 
-  // Keep stitchRows valid if projects are added/deleted
+  // Prune deleted projects and perform one-time initial seed when library finishes loading
   useEffect(() => {
     const validIds = new Set(allProjects.map((p) => p.id));
+    const wavBacked = allProjects.filter((p) => !p.offlineSpeechOnly);
+
     setStitchRows((prev) => {
       const filtered = prev.filter((r) => validIds.has(r.projectId));
-      if (filtered.length === 0 && allProjects.length >= 2) {
-        return allProjects.slice(0, 2).map((p, idx) => ({
+      if (!hasSeededStitchRef.current && filtered.length === 0 && wavBacked.length > 0) {
+        hasSeededStitchRef.current = true;
+        return wavBacked.slice(0, 2).map((p, idx) => ({
           rowId: `stitch-${p.id}-${idx}`,
           projectId: p.id,
-          pauseAfterSec: idx === 0 ? 0.4 : 0,
+          pauseAfterSec: idx === 0 && wavBacked.length > 1 ? 0.4 : 0,
         }));
       }
       return filtered;
     });
-    if (allProjects.length > 0 && !validIds.has(addProjectId)) {
-      setAddProjectId(allProjects[0].id);
-    }
-  }, [allProjects, addProjectId]);
+
+    setAddProjectId((prevId) => {
+      if (prevId && validIds.has(prevId)) return prevId;
+      return wavBacked[0]?.id ?? allProjects[0]?.id ?? '';
+    });
+  }, [allProjects]);
 
   const projectMap = useMemo(() => {
     const map = new Map<string, ProjectWithAudio>();
@@ -522,7 +531,10 @@ export function EpisodeComposer({
           <button
             type="button"
             aria-pressed={subTab === 'dialogue'}
-            onClick={() => setSubTab('dialogue')}
+            onClick={() => {
+              setSubTab('dialogue');
+              setNleStatus(null);
+            }}
             className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               subTab === 'dialogue'
                 ? 'bg-white text-slate-900 shadow-xs'
@@ -535,7 +547,10 @@ export function EpisodeComposer({
           <button
             type="button"
             aria-pressed={subTab === 'stitch'}
-            onClick={() => setSubTab('stitch')}
+            onClick={() => {
+              setSubTab('stitch');
+              setNleStatus(null);
+            }}
             className={`flex-1 sm:flex-none min-h-[34px] px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
               subTab === 'stitch'
                 ? 'bg-white text-slate-900 shadow-xs'
@@ -832,8 +847,8 @@ export function EpisodeComposer({
           {lastAssembledNle && (
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900">
-                  1-Click Video Editor Export
+                <p className="text-xs font-semibold text-slate-900 truncate">
+                  1-Click Video Editor Export — {lastAssembledNle.title} ({lastAssembledNle.stemClips?.length ?? 0} stems)
                 </p>
                 <p className="text-[11px] text-slate-600">
                   Drop FCPXML timeline, speaker stems, frame-accurate SRT &amp; chapter markers straight into DaVinci Resolve, Final Cut Pro, Premiere Pro, or CapCut.
@@ -912,7 +927,7 @@ export function EpisodeComposer({
                 >
                   {allProjects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.title} ({formatDurationPrecise(p.durationSec)})
+                      {p.title} ({formatDurationPrecise(p.durationSec)}){p.offlineSpeechOnly ? ' [Browser preview — no WAV]' : ''}
                     </option>
                   ))}
                 </select>
@@ -920,6 +935,9 @@ export function EpisodeComposer({
                   type="button"
                   onClick={() => {
                     if (!addProjectId) return;
+                    setNleStatus(null);
+                    setStitchStatus(null);
+                    setStitchError(null);
                     setStitchRows((prev) => [
                       ...prev,
                       {

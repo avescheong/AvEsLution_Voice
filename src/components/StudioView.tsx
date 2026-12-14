@@ -333,8 +333,10 @@ export function StudioView({
   );
 
   const hasUnsavedScriptEdits = Boolean(
-    activeProject &&
+    studioMode === 'single' &&
+      activeProject &&
       activeProject.source === 'generated' &&
+      (!activeProject.speakerSegments || activeProject.speakerSegments.length === 0) &&
       (activeProject.text.trim() !== text.trim() ||
         activeProject.voiceName !== voiceName ||
         activeProject.styleId !== styleId ||

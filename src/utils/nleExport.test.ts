@@ -106,7 +106,8 @@ test('buildChapterMarkersEdl generates valid CMX 3600 Resolve marker events', ()
 
   assert.ok(edl.includes('TITLE: Studio Episode'));
   assert.ok(edl.includes('FCM: NON-DROP FRAME'));
-  assert.ok(edl.includes('001  001      V     C        01:00:00:00 01:00:00:01'));
+  assert.ok(edl.includes('001  001      V     C        00:00:00:00 00:00:00:01'));
+  assert.ok(edl.includes('002  001      V     C        00:00:02:15 00:00:02:16'));
   assert.ok(edl.includes('|C:ResolveColorBlue |M:Quentin — Intro beat |D:1'));
   assert.ok(edl.includes('|C:ResolveColorCyan |M:Clara — Second chapter |D:1'));
 });
@@ -148,8 +149,8 @@ test('buildNleBundleZip produces a valid multi-stem ZIP readable by readZipArchi
         wavBytes: clipA.wavBytes,
       },
       {
-        title: 'Chapter 2 Body',
-        speaker: 'Clara',
+        title: 'Chapter 2 城市清晨',
+        speaker: 'Clara (科瑞)',
         text: '欢迎来到第二章节。',
         startSec: clipA.durationSec + 0.4,
         endSec: clipA.durationSec + 0.4 + clipB.durationSec,
@@ -165,8 +166,11 @@ test('buildNleBundleZip produces a valid multi-stem ZIP readable by readZipArchi
   assert.equal(bundle.cueCount, 2);
   assert.equal(bundle.markerCount, 2);
   assert.ok(bundle.fcpxml.includes('<gap name="Gap"'));
+  assert.ok(!bundle.fcpxml.includes('Master Track Anchor'));
   assert.ok(bundle.fcpxml.includes('audioRole="dialogue.Quentin"'));
   assert.ok(bundle.fcpxml.includes('audioRole="dialogue.Clara"'));
+  // Non-ASCII characters in media-rep src must be percent-encoded for Resolve/FCP relinking
+  assert.ok(bundle.fcpxml.includes('%E5%9F%8E%E5%B8%82%E6%B8%85%E6%99%A8'));
 
   const entries = await readZipArchive(bundle.zipBytes);
   const paths = [...entries.keys()];

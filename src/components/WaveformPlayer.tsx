@@ -20,7 +20,7 @@ import {
   type ProjectWithAudio,
 } from '../types/audio';
 import {
-  buildExportBlob,
+  buildExportBlobAsync,
   exportSrtSubtitles,
   formatByteSize,
   renderProcessedWav,
@@ -272,6 +272,10 @@ export function WaveformPlayer({
     setSavedDspFeedback(false);
   }, [speed, pitchSemitones, project.id]);
 
+  useEffect(() => {
+    setExportStatus(null);
+  }, [activeTake.id]);
+
   const switchCompareSlot = (nextSlot: 'A' | 'B') => {
     if (nextSlot === effectiveSlot) return;
     offlineSpeechRef.current?.stop();
@@ -407,27 +411,26 @@ export function WaveformPlayer({
     }
   };
 
-  const handleExport = (format: ExportFormat) => {
+  const handleExport = async (format: ExportFormat) => {
     setBusyFormat(format);
     setExportStatus(null);
-    setTimeout(() => {
-      try {
-        const { blob, filename, byteSize } = buildExportBlob(
-          activeTake,
-          format,
-          activeSpeed,
-          activePitch,
-          mp3Bitrate,
-          masteringPreset
-        );
-        triggerBrowserDownload(blob, filename);
-        setExportStatus(`Exported ${filename} (${formatByteSize(byteSize)})`);
-      } catch (err) {
-        setExportStatus(err instanceof Error ? err.message : 'Export failed.');
-      } finally {
-        setBusyFormat(null);
-      }
-    }, 10);
+    try {
+      await yieldToMain();
+      const { blob, filename, byteSize } = await buildExportBlobAsync(
+        activeTake,
+        format,
+        activeSpeed,
+        activePitch,
+        mp3Bitrate,
+        masteringPreset
+      );
+      triggerBrowserDownload(blob, filename);
+      setExportStatus(`Exported ${filename} (${formatByteSize(byteSize)})`);
+    } catch (err) {
+      setExportStatus(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setBusyFormat(null);
+    }
   };
 
   const handleExportSrt = () => {
@@ -448,6 +451,10 @@ export function WaveformPlayer({
   };
 
   const handleExportNle = async () => {
+    if (!processed.wavBytes || processed.wavBytes.byteLength < 44) {
+      setExportStatus('No valid WAV audio is available to package for video editors.');
+      return;
+    }
     setBusyFormat('nle');
     setExportStatus(null);
     try {
