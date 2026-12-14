@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Clapperboard,
   KeyRound,
   Layers,
   Loader2,
@@ -22,7 +23,7 @@ import {
   type VoiceName,
 } from '../types/audio';
 import { renderProcessedWav } from '../utils/audioExport';
-import { base64ToUint8Array } from '../utils/audioProcessing';
+import { base64ToUint8Array, decodeWav } from '../utils/audioProcessing';
 import { generateSpeechApi } from '../utils/studioApiClient';
 import {
   findMatchingOfflineStyleClip,
@@ -36,6 +37,14 @@ import {
   type DialogueTurnDraft,
   type StitchClipInput,
 } from '../utils/episodeStitcher';
+import { yieldToMain } from '../utils/modernWeb';
+import {
+  NLE_FRAME_RATES,
+  exportNleBundleDownload,
+  type NleExportInput,
+  type NleFrameRateId,
+  type NleStemClipInput,
+} from '../utils/nleExport';
 import { formatDurationPrecise } from '../utils/projectLogic';
 
 interface EpisodeComposerProps {
@@ -100,6 +109,14 @@ export function EpisodeComposer({
   const [isStitching, setIsStitching] = useState(false);
   const [stitchStatus, setStitchStatus] = useState<string | null>(null);
   const [stitchError, setStitchError] = useState<string | null>(null);
+
+  // 1-Click Video Editor (NLE) Export state
+  const [nleFrameRate, setNleFrameRate] = useState<NleFrameRateId>('30');
+  const [isExportingNle, setIsExportingNle] = useState(false);
+  const [nleStatus, setNleStatus] = useState<string | null>(null);
+  const [lastAssembledNle, setLastAssembledNle] = useState<Omit<NleExportInput, 'frameRate'> | null>(
+    null
+  );
 
   // Keep stitchRows valid if projects are added/deleted
   useEffect(() => {
@@ -237,9 +254,10 @@ export function EpisodeComposer({
       setSynthProgress('Stitching and mastering episode (-1 dBFS)...');
       const stitched = stitchAudioClips(inputs, { normalize: normalizeMaster });
       const now = Date.now();
+      const masterTitle = episodeTitle.trim() || 'Multi-Voice Episode Master';
       const masterProject: ProjectWithAudio = {
         id: `episode-${now}-${Math.random().toString(36).slice(2, 7)}`,
-        title: episodeTitle.trim() || 'Multi-Voice Episode Master',
+        title: masterTitle,
         text: stitched.combinedText,
         language,
         voiceName: activeTurns[0].voiceName,
@@ -258,8 +276,42 @@ export function EpisodeComposer({
         wavBytes: stitched.wavBytes,
       };
 
+      const stemClips: NleStemClipInput[] = inputs.map((inp, idx) => {
+        const seg = stitched.speakerSegments[idx];
+        const parsedWav = decodeWav(inp.wavBytes);
+        const startSec = seg?.startSec ?? 0;
+        const endSec = seg?.endSec ?? startSec + parsedWav.durationSec;
+        return {
+          title: `Turn ${idx + 1} — ${inp.speaker}`,
+          speaker: inp.speaker,
+          text: inp.text,
+          startSec,
+          endSec,
+          durationSec: Math.max(0.05, endSec - startSec),
+          sampleRate: parsedWav.sampleRate,
+          wavBytes: inp.wavBytes,
+        };
+      });
+
+      setLastAssembledNle({
+        title: masterTitle,
+        language,
+        durationSec: stitched.durationSec,
+        sampleRate: stitched.sampleRate,
+        masterWavBytes: stitched.wavBytes,
+        segments: stitched.speakerSegments.map((seg, idx) => ({
+          text: seg.text,
+          startSec: seg.startSec,
+          endSec: seg.endSec,
+          speaker: seg.speaker,
+          chapterTitle: `Turn ${idx + 1} — ${seg.speaker}`,
+        })),
+        stemClips,
+      });
+
       await onCreateMasterProject(masterProject);
       setSynthProgress(null);
+      setNleStatus(null);
     } catch (err) {
       setDialogueError(
         err instanceof Error ? err.message : 'Unable to synthesize multi-voice episode.'
@@ -270,23 +322,25 @@ export function EpisodeComposer({
     }
   };
 
-  const handleMergeLibraryClips = async () => {
+  const assembleCurrentLibraryStitch = () => {
     const validClips: StitchClipInput[] = [];
+    const clipTitles: string[] = [];
+
     for (let i = 0; i < stitchRows.length; i++) {
       const row = stitchRows[i];
       const proj = projectMap.get(row.projectId);
       if (!proj) continue;
       if (proj.offlineSpeechOnly) {
-        setStitchError(
+        throw new Error(
           `"${proj.title}" is a browser-speech preview without WAV audio. Remove it or re-synthesize with local F5-TTS / Gemini Cloud before stitching.`
         );
-        return;
       }
       const speakerLabel =
         proj.source === 'recording'
           ? proj.title
           : formatVoiceDisplayName(proj.voiceName, proj.language);
-      const hasCustomDsp = Math.abs((proj.speed ?? 1) - 1) > 0.001 || (proj.pitchSemitones ?? 0) !== 0;
+      const hasCustomDsp =
+        Math.abs((proj.speed ?? 1) - 1) > 0.001 || (proj.pitchSemitones ?? 0) !== 0;
       const clipWavBytes = hasCustomDsp
         ? renderProcessedWav(proj.wavBytes, proj.speed, proj.pitchSemitones, 'raw').wavBytes
         : proj.wavBytes;
@@ -297,24 +351,65 @@ export function EpisodeComposer({
         wavBytes: clipWavBytes,
         pauseAfterSec: i === stitchRows.length - 1 ? 0 : row.pauseAfterSec,
       });
+      clipTitles.push(proj.title);
     }
 
     if (validClips.length < 1) {
-      setStitchError('Add at least one clip from your library to assemble a master track.');
-      return;
+      throw new Error('Add at least one clip from your library to assemble a master track.');
     }
 
+    const stitched = stitchAudioClips(validClips, { normalize: normalizeMaster });
+    const titleClean =
+      episodeTitle.trim() === 'Multi-Voice Episode Master' || !episodeTitle.trim()
+        ? `Stitched Master (${validClips.length} clips)`
+        : episodeTitle.trim();
+
+    const stemClips: NleStemClipInput[] = validClips.map((clip, idx) => {
+      const seg = stitched.speakerSegments[idx];
+      const parsedWav = decodeWav(clip.wavBytes);
+      const startSec = seg?.startSec ?? 0;
+      const endSec = seg?.endSec ?? startSec + parsedWav.durationSec;
+      return {
+        title: clipTitles[idx] || `Clip ${idx + 1}`,
+        speaker: clip.speaker,
+        text: clip.text,
+        startSec,
+        endSec,
+        durationSec: Math.max(0.05, endSec - startSec),
+        sampleRate: parsedWav.sampleRate,
+        wavBytes: clip.wavBytes,
+      };
+    });
+
+    const nlePayload: Omit<NleExportInput, 'frameRate'> = {
+      title: titleClean,
+      language,
+      durationSec: stitched.durationSec,
+      sampleRate: stitched.sampleRate,
+      masterWavBytes: stitched.wavBytes,
+      segments: stitched.speakerSegments.map((seg, idx) => ({
+        text: seg.text,
+        startSec: seg.startSec,
+        endSec: seg.endSec,
+        speaker: seg.speaker,
+        chapterTitle: clipTitles[idx] || `Clip ${idx + 1}`,
+      })),
+      stemClips,
+    };
+
+    return { validClips, stitched, titleClean, nlePayload };
+  };
+
+  const handleMergeLibraryClips = async () => {
     setStitchError(null);
     setStitchStatus(null);
+    setNleStatus(null);
     setIsStitching(true);
 
     try {
-      const stitched = stitchAudioClips(validClips, { normalize: normalizeMaster });
+      await yieldToMain();
+      const { validClips, stitched, titleClean, nlePayload } = assembleCurrentLibraryStitch();
       const now = Date.now();
-      const titleClean =
-        episodeTitle.trim() === 'Multi-Voice Episode Master' || !episodeTitle.trim()
-          ? `Stitched Master (${validClips.length} clips)`
-          : episodeTitle.trim();
 
       const masterProject: ProjectWithAudio = {
         id: `master-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -337,6 +432,7 @@ export function EpisodeComposer({
         wavBytes: stitched.wavBytes,
       };
 
+      setLastAssembledNle(nlePayload);
       await onCreateMasterProject(masterProject);
       setStitchStatus(
         `Assembled "${masterProject.title}" (${formatDurationPrecise(stitched.durationSec)}) — loaded in player below.`
@@ -345,6 +441,55 @@ export function EpisodeComposer({
       setStitchError(err instanceof Error ? err.message : 'Unable to merge selected clips.');
     } finally {
       setIsStitching(false);
+    }
+  };
+
+  const handleExportStitchNle = async () => {
+    setStitchError(null);
+    setNleStatus(null);
+    setIsExportingNle(true);
+
+    try {
+      await yieldToMain();
+      const { nlePayload } = assembleCurrentLibraryStitch();
+      setLastAssembledNle(nlePayload);
+      const bundle = exportNleBundleDownload({
+        ...nlePayload,
+        frameRate: nleFrameRate,
+      });
+      setNleStatus(
+        `Exported ${bundle.filename} — FCPXML timeline, ${bundle.stemCount} clip stems, frame-accurate SRT & chapter markers (${nleFrameRate} fps).`
+      );
+    } catch (err) {
+      setStitchError(
+        err instanceof Error ? err.message : 'Unable to export Video Editor package.'
+      );
+    } finally {
+      setIsExportingNle(false);
+    }
+  };
+
+  const handleExportLastDialogueNle = async () => {
+    if (!lastAssembledNle) return;
+    setDialogueError(null);
+    setNleStatus(null);
+    setIsExportingNle(true);
+
+    try {
+      await yieldToMain();
+      const bundle = exportNleBundleDownload({
+        ...lastAssembledNle,
+        frameRate: nleFrameRate,
+      });
+      setNleStatus(
+        `Exported ${bundle.filename} — FCPXML timeline, ${bundle.stemCount} speaker stems, frame-accurate SRT & chapter markers (${nleFrameRate} fps).`
+      );
+    } catch (err) {
+      setDialogueError(
+        err instanceof Error ? err.message : 'Unable to export Video Editor package.'
+      );
+    } finally {
+      setIsExportingNle(false);
     }
   };
 
@@ -683,6 +828,61 @@ export function EpisodeComposer({
               )}
             </button>
           </div>
+
+          {lastAssembledNle && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-900">
+                  1-Click Video Editor Export
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Drop FCPXML timeline, speaker stems, frame-accurate SRT &amp; chapter markers straight into DaVinci Resolve, Final Cut Pro, Premiere Pro, or CapCut.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  aria-label="Dialogue video editor frame rate"
+                  value={nleFrameRate}
+                  onChange={(e) => setNleFrameRate(e.target.value as NleFrameRateId)}
+                  className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-700"
+                >
+                  {NLE_FRAME_RATES.map((fps) => (
+                    <option key={fps.id} value={fps.id}>
+                      {fps.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleExportLastDialogueNle()}
+                  disabled={isExportingNle}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {isExportingNle ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      <span>Packaging...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clapperboard className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Export for Video Editor (.zip)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {nleStatus && (
+            <p
+              role="status"
+              className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 flex items-center gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{nleStatus}</span>
+            </p>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -853,25 +1053,84 @@ export function EpisodeComposer({
                 </p>
               )}
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void handleMergeLibraryClips()}
-                  disabled={isStitching || stitchRows.length === 0}
-                  className="min-h-[42px] px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap"
+              {nleStatus && (
+                <p
+                  role="status"
+                  className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 flex items-center gap-1.5"
                 >
-                  {isStitching ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Merging Clips...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Layers className="w-4 h-4" aria-hidden="true" />
-                      <span>Merge into Master Episode ({stitchRows.length} clips)</span>
-                    </>
-                  )}
-                </button>
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{nleStatus}</span>
+                </p>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="stitch-nle-fps"
+                      className="text-xs font-medium text-slate-600 whitespace-nowrap"
+                    >
+                      Timeline FPS
+                    </label>
+                    <select
+                      id="stitch-nle-fps"
+                      aria-label="Video editor timeline frame rate"
+                      value={nleFrameRate}
+                      onChange={(e) => setNleFrameRate(e.target.value as NleFrameRateId)}
+                      className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-700"
+                    >
+                      {NLE_FRAME_RATES.map((fps) => (
+                        <option key={fps.id} value={fps.id}>
+                          {fps.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="text-[11px] text-slate-500">
+                    FCPXML + SRT + Chapters · Resolve, Premiere, FCP &amp; CapCut
+                  </span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleExportStitchNle()}
+                    disabled={isStitching || isExportingNle || stitchRows.length === 0}
+                    title="Export FCPXML timeline, per-clip WAV stems, frame-accurate SRT, and chapter markers (EDL / CSV / YouTube) for DaVinci Resolve, Final Cut Pro, Premiere Pro, and CapCut"
+                    className="w-full sm:w-auto min-h-[42px] px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    {isExportingNle ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Packaging Timeline...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Clapperboard className="w-4 h-4" aria-hidden="true" />
+                        <span>Export for Video Editor (.zip)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleMergeLibraryClips()}
+                    disabled={isStitching || isExportingNle || stitchRows.length === 0}
+                    className="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:bg-blue-400 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    {isStitching ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        <span>Merging Clips...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Layers className="w-4 h-4" aria-hidden="true" />
+                        <span>Merge into Master Episode ({stitchRows.length} clips)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </>
           )}

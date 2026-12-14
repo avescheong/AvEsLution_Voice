@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Clapperboard,
   Columns2,
   Download,
   FileText,
@@ -27,6 +28,12 @@ import {
   triggerBrowserDownload,
 } from '../utils/audioExport';
 import { computeWaveformPeaks, MASTERING_PRESETS } from '../utils/audioProcessing';
+import { yieldToMain } from '../utils/modernWeb';
+import {
+  NLE_FRAME_RATES,
+  exportNleBundleDownload,
+  type NleFrameRateId,
+} from '../utils/nleExport';
 import { speakOfflineScript, type OfflineSpeechRunHandle } from '../utils/offlineTts';
 import {
   estimateExportBytes,
@@ -87,8 +94,9 @@ export function WaveformPlayer({
   const [duration, setDuration] = useState(project.durationSec);
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
-  const [busyFormat, setBusyFormat] = useState<ExportFormat | 'share' | 'srt' | null>(null);
+  const [busyFormat, setBusyFormat] = useState<ExportFormat | 'share' | 'srt' | 'nle' | null>(null);
   const [mp3Bitrate, setMp3Bitrate] = useState<Mp3BitrateKbps>(128);
+  const [nleFrameRate, setNleFrameRate] = useState<NleFrameRateId>('30');
   const [savingDsp, setSavingDsp] = useState(false);
   const [savedDspFeedback, setSavedDspFeedback] = useState(false);
 
@@ -434,6 +442,41 @@ export function WaveformPlayer({
       setExportStatus(`Exported ${filename} (${cueCount} subtitle ${cueCount === 1 ? 'cue' : 'cues'})`);
     } catch (err) {
       setExportStatus(err instanceof Error ? err.message : 'SRT export failed.');
+    } finally {
+      setBusyFormat(null);
+    }
+  };
+
+  const handleExportNle = async () => {
+    setBusyFormat('nle');
+    setExportStatus(null);
+    try {
+      await yieldToMain();
+      const defaultSpeaker =
+        activeTake.source === 'recording'
+          ? activeTake.title
+          : formatVoiceDisplayName(activeTake.voiceName, activeTake.language);
+
+      const bundle = exportNleBundleDownload({
+        title: activeTake.title,
+        language: activeTake.language,
+        frameRate: nleFrameRate,
+        durationSec: processed.durationSec,
+        sampleRate: processed.sampleRate,
+        masterWavBytes: processed.wavBytes,
+        segments: segments.map((seg) => ({
+          text: seg.text,
+          startSec: seg.startSec,
+          endSec: seg.endSec,
+          speaker: seg.speaker || defaultSpeaker,
+        })),
+      });
+
+      setExportStatus(
+        `Exported ${bundle.filename} — FCPXML, ${bundle.cueCount} frame-accurate SRT ${bundle.cueCount === 1 ? 'cue' : 'cues'} & chapter markers (${nleFrameRate} fps)`
+      );
+    } catch (err) {
+      setExportStatus(err instanceof Error ? err.message : 'Video Editor export failed.');
     } finally {
       setBusyFormat(null);
     }
@@ -957,6 +1000,21 @@ export function WaveformPlayer({
 
             <button
               type="button"
+              onClick={() => void handleExportNle()}
+              disabled={busyFormat !== null || isOfflineSpeechOnly}
+              title={
+                isOfflineSpeechOnly
+                  ? `Load one of ${getVoiceProfile(activeTake.voiceName).name}’s 12 bundled style clips or use a studio voice for Video Editor export`
+                  : 'Export FCPXML timeline, frame-accurate SRT, chapter markers (EDL / CSV / YouTube), and WAV for DaVinci Resolve, Final Cut Pro, Premiere Pro & CapCut'
+              }
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-blue-200 bg-blue-50/70 text-xs font-medium text-blue-900 hover:bg-blue-100/70 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <Clapperboard className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{busyFormat === 'nle' ? 'Packaging...' : 'Video Editor (.zip)'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleShare}
               disabled={busyFormat !== null || isOfflineSpeechOnly}
               className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
@@ -966,32 +1024,53 @@ export function WaveformPlayer({
             </button>
           </div>
 
-          {/* MP3 Bitrate Selector */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] text-slate-500">MP3 quality</span>
-            <div
-              role="group"
-              aria-label="MP3 export bitrate"
-              className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg"
-            >
-              {BITRATES.map((rate) => {
-                const active = mp3Bitrate === rate;
-                return (
-                  <button
-                    key={rate}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setMp3Bitrate(rate)}
-                    className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums transition-colors ${
-                      active
-                        ? 'bg-white text-slate-900 shadow-xs font-medium'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {rate}k
-                  </button>
-                );
-              })}
+          {/* MP3 Bitrate & NLE Frame Rate Selectors */}
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-x-4 gap-y-2.5 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="player-nle-fps" className="text-[11px] text-slate-500 whitespace-nowrap">
+                NLE FPS
+              </label>
+              <select
+                id="player-nle-fps"
+                aria-label="Video editor frame rate"
+                value={nleFrameRate}
+                onChange={(e) => setNleFrameRate(e.target.value as NleFrameRateId)}
+                className="h-[32px] px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-mono tabular-nums text-slate-700"
+              >
+                {NLE_FRAME_RATES.map((fps) => (
+                  <option key={fps.id} value={fps.id}>
+                    {fps.id} fps
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-slate-500 whitespace-nowrap">MP3 quality</span>
+              <div
+                role="group"
+                aria-label="MP3 export bitrate"
+                className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg"
+              >
+                {BITRATES.map((rate) => {
+                  const active = mp3Bitrate === rate;
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setMp3Bitrate(rate)}
+                      className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums transition-colors ${
+                        active
+                          ? 'bg-white text-slate-900 shadow-xs font-medium'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {rate}k
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
